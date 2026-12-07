@@ -1,5 +1,4 @@
 import { store } from '../state/store.js';
-import { getHeroIllustrationSVG } from '../utils/illustrations.js';
 import { renderPropertyCard } from '../components/propertyCard.js';
 import { mountPage } from './common.js';
 
@@ -14,22 +13,23 @@ mountPage('home', (container) => {
           <span class="badge badge-green">Verified Residential Leasing</span>
           <h1 class="hero-title">Find, verify, and lease your next home faster.</h1>
           <p class="hero-subtitle">
-            Browse verified Naga City condos, apartments, and Boarding House with transparent move-in costs, digital contracts, and instant rent tracking.
+            Browse verified Naga City condos, apartments, and boarding houses with transparent move-in costs, digital contracts, and instant rent tracking.
           </p>
 
           <form id="hero-search-form" class="hero-search-bar">
-            <input type="text" name="search" class="form-control" placeholder="Search Francia, Libuton, Magsaysay..." />
+            <input type="text" name="search" class="form-control" placeholder="Search Francia, Liboton, Magsaysay..." />
             <select name="type" class="form-control">
               <option value="All">All Types</option>
               <option value="Condo">Condo</option>
               <option value="Studio">Studio</option>
               <option value="Apartment">Apartment</option>
+              <option value="Townhouse">Townhouse</option>
               <option value="BoardingHouse">BoardingHouse</option>
             </select>
             <select name="maxPrice" class="form-control">
-              <option value="5000">Any Budget</option>
+              <option value="50000">Any Budget</option>
               <option value="5000">Up to ₱5,000</option>
-              <option value="1000">Up to ₱10,000</option>
+              <option value="10000">Up to ₱10,000</option>
               <option value="15000">Up to ₱15,000</option>
             </select>
             <button type="submit" class="btn btn-primary">Search</button>
@@ -37,7 +37,11 @@ mountPage('home', (container) => {
         </div>
 
         <div class="hero-art-card">
-          ${getHeroIllustrationSVG()}
+          <img
+            src="./images/login-banner.png"
+            alt="LeaseBilis Verified Residential Leasing"
+            style="width: 100%; height: auto; display: block; border-radius: 12px; object-fit: cover;"
+          />
           <div style="display:flex; justify-content:space-between; margin-top:0.85rem; font-size:0.8rem; color:rgba(255,255,255,0.88);">
             <span>✓ 100% ID-Verified Landlords</span>
             <span>✓ Zero Hidden Broker Fees</span>
@@ -91,7 +95,7 @@ mountPage('home', (container) => {
     const params = new URLSearchParams({
       search: fd.get('search') || '',
       type: fd.get('type') || 'All',
-      maxPrice: fd.get('maxPrice') || '20000'
+      maxPrice: fd.get('maxPrice') || '50000'
     });
     window.location.href = `./explore.html?${params.toString()}`;
   });
