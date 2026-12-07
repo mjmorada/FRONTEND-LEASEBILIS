@@ -53,7 +53,7 @@ export const mockProperties = [
     location: 'Magsaysay Ave., Naga City',
     city: 'Naga City',
     type: 'Townhouse',
-    price: 1000,
+    price: 10000,
     bedrooms: 2,
     bathrooms: 2,
     areaSqm: 72,

@@ -1,11 +1,11 @@
 import { mockProperties } from '../data/mockProperties.js';
 import { initialUserData } from '../data/mockUserData.js';
 
-const STORAGE_KEY = 'leasebilis_mpa_state_v2';
+const STORAGE_KEY = 'leasebilis_mpa_state_v6';
 
 function loadInitialState() {
   try {
-    const saved = localStorage.getItem(leasebilis_mpa_state_v4);
+    const saved = localStorage.getItem(STORAGE_KEY);
     if (saved) return JSON.parse(saved);
   } catch (err) {
     console.warn('Could not load saved state:', err);
@@ -22,8 +22,8 @@ function loadInitialState() {
       petFriendlyOnly: false,
       sortBy: 'recommended'
     },
-    selectedMapPropertyId: mockProperties[0].id,
-    activeThreadId: initialUserData.threads[0].id,
+    selectedMapPropertyId: mockProperties[0]?.id || null,
+    activeThreadId: initialUserData.threads[0]?.id || null,
     activeLeasesTab: 'leases'
   };
 }
@@ -56,8 +56,9 @@ class Store {
     this.listeners.forEach((fn) => fn(this.state));
   }
 
-  login({ email, role }) {
-    const nameFromEmail = email.split('@')[0].replace(/[._-]/g, ' ');
+  login({ name, email, role }) {
+    const safeEmail = (email || '').trim();
+    const nameFromEmail = safeEmail.split('@')[0].replace(/[._-]/g, ' ');
     const formattedName = nameFromEmail
       .split(' ')
       .filter(Boolean)
@@ -65,8 +66,8 @@ class Store {
       .join(' ');
 
     this.state.currentUser = {
-      name: formattedName || 'LeaseBilis User',
-      email,
+      name: (name && name.trim()) || formattedName || 'LeaseBilis User',
+      email: safeEmail,
       role: role || this.state.currentUser.role || 'tenant',
       isAuthenticated: true
     };
@@ -75,8 +76,8 @@ class Store {
 
   register({ name, email, role }) {
     this.state.currentUser = {
-      name,
-      email,
+      name: (name && name.trim()) || 'LeaseBilis User',
+      email: (email || '').trim(),
       role: role || 'tenant',
       isAuthenticated: true
     };
@@ -102,7 +103,7 @@ class Store {
     this.state.filters = {
       search: '',
       type: 'All',
-      maxPrice: 60000,
+      maxPrice: 50000,
       verifiedOnly: false,
       petFriendlyOnly: false,
       sortBy: 'recommended'
@@ -183,7 +184,7 @@ class Store {
       id: `prop-${Date.now().toString().slice(-4)}`,
       title: listingInput.title,
       location: listingInput.location,
-      city: listingInput.city || 'Metro Manila',
+      city: listingInput.city || 'Naga City',
       type: listingInput.type,
       price: Number(listingInput.price),
       bedrooms: Number(listingInput.bedrooms),

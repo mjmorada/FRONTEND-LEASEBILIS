@@ -1,7 +1,7 @@
 import { store } from '../state/store.js';
 import { getBrandLogoSVG, getHeroIllustrationSVG } from '../utils/illustrations.js';
 import { showToast } from '../components/toast.js';
-
+import { apiRequest, authToken } from '../api/client.js';
 const root = document.getElementById('app-root');
 
 root.innerHTML = `

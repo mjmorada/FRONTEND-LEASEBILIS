@@ -5,14 +5,14 @@ export const initialUserData = {
     role: 'tenant',
     isAuthenticated: true
   },
-  favorites: ['prop-101', 'prop-104'],
+  favorites: ['prop-107', 'prop-108'],
   leases: [
     {
       id: 'lease-2026-01',
-      propertyId: 'prop-101',
-      propertyTitle: 'Greenbelt Parkview 1BR Suite',
-      landlordName: 'Elena Santos',
-      monthlyRent: 28000,
+      propertyId: 'prop-107',
+      propertyTitle: 'Francia Riverside 1BR Apartment',
+      landlordName: 'Lourdes Mendoza',
+      monthlyRent: 11500,
       startDate: '2026-06-01',
       endDate: '2027-05-31',
       nextDueDate: '2026-12-01',
@@ -22,23 +22,23 @@ export const initialUserData = {
   applications: [
     {
       id: 'app-901',
-      propertyId: 'prop-102',
-      propertyTitle: 'High Street South Modern Studio',
+      propertyId: 'prop-108',
+      propertyTitle: 'Liboton Modern Cozy Studio',
       applicantName: 'Alex Rivera',
       moveInDate: '2026-12-15',
-      termMonths: 12,
-      monthlyRent: 23500,
+      termMonths: 6,
+      monthlyRent: 5500,
       status: 'Under Review',
       submittedAt: '2026-11-22'
     },
     {
       id: 'app-902',
-      propertyId: 'prop-105',
-      propertyTitle: 'Ortigas Center Executive Loft',
+      propertyId: 'prop-109',
+      propertyTitle: 'Magsaysay Avenue 2BR Boardinghouse',
       applicantName: 'Patricia Lim',
       moveInDate: '2027-01-05',
       termMonths: 12,
-      monthlyRent: 31000,
+      monthlyRent: 10000,
       status: 'Pending',
       submittedAt: '2026-11-24'
     }
@@ -47,30 +47,30 @@ export const initialUserData = {
     {
       id: 'pay-501',
       leaseId: 'lease-2026-01',
-      propertyTitle: 'Greenbelt Parkview 1BR Suite',
+      propertyTitle: 'Francia Riverside 1BR Apartment',
       period: 'December 2026 Rent',
       dueDate: '2026-12-01',
-      amount: 28000,
-      method: '—',
+      amount: 11500,
+      method: '-',
       status: 'Upcoming'
     },
     {
       id: 'pay-500',
       leaseId: 'lease-2026-01',
-      propertyTitle: 'Greenbelt Parkview 1BR Suite',
+      propertyTitle: 'Francia Riverside 1BR Apartment',
       period: 'November 2026 Rent',
       dueDate: '2026-11-01',
-      amount: 28000,
+      amount: 11500,
       method: 'GCash',
       status: 'Paid'
     },
     {
       id: 'pay-499',
       leaseId: 'lease-2026-01',
-      propertyTitle: 'Greenbelt Parkview 1BR Suite',
+      propertyTitle: 'Francia Riverside 1BR Apartment',
       period: 'October 2026 Rent',
       dueDate: '2026-10-01',
-      amount: 28000,
+      amount: 11500,
       method: 'BPI Online',
       status: 'Paid'
     }
@@ -78,26 +78,26 @@ export const initialUserData = {
   threads: [
     {
       id: 'thread-1',
-      participant: 'Elena Santos',
+      participant: 'Lourdes Mendoza',
       roleLabel: 'Verified Landlord',
-      propertyId: 'prop-101',
-      propertyTitle: 'Greenbelt Parkview 1BR Suite',
+      propertyId: 'prop-107',
+      propertyTitle: 'Francia Riverside 1BR Apartment',
       unread: 1,
       messages: [
-        { sender: 'them', text: 'Hi Alex! Just checking in—let me know if the AC cleaning schedule works for Saturday morning.', time: '10:15 AM' },
-        { sender: 'me', text: 'Hi Ms. Elena! Saturday at 10 AM works great for me.', time: '10:22 AM' },
-        { sender: 'them', text: 'Perfect, I have booked the technician and notified building admin.', time: '10:25 AM' }
+        { sender: 'them', text: 'Hi Alex! Just checking in, let me know if the AC cleaning schedule works for Saturday morning.', time: '10:15 AM' },
+        { sender: 'me', text: 'Hi Ms. Lourdes! Saturday at 10 AM works great for me.', time: '10:22 AM' },
+        { sender: 'them', text: 'Perfect, I have booked the technician for the Francia unit.', time: '10:25 AM' }
       ]
     },
     {
       id: 'thread-2',
-      participant: 'Marco Reyes',
+      participant: 'Ramon Alcala',
       roleLabel: 'Verified Landlord',
-      propertyId: 'prop-102',
-      propertyTitle: 'High Street South Modern Studio',
+      propertyId: 'prop-108',
+      propertyTitle: 'Liboton Modern Cozy Studio',
       unread: 0,
       messages: [
-        { sender: 'me', text: 'Hello! Is the studio still available for a December 15 move-in?', time: 'Yesterday' },
+        { sender: 'me', text: 'Hello! Is the Liboton studio still available for a December 15 move-in?', time: 'Yesterday' },
         { sender: 'them', text: 'Yes it is! I received your application on LeaseBilis and am reviewing your documents now.', time: 'Yesterday' }
       ]
     }

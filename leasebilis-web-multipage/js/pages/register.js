@@ -1,6 +1,7 @@
 import { store } from '../state/store.js';
 import { getBrandLogoSVG } from '../utils/illustrations.js';
 import { showToast } from '../components/toast.js';
+import { apiRequest, authToken } from '../api/client.js';
 
 const root = document.getElementById('app-root');
 let selectedRole = 'tenant';
@@ -75,14 +76,48 @@ document.querySelectorAll('.role-option').forEach((btn) => {
   });
 });
 
-document.getElementById('register-form').addEventListener('submit', (e) => {
+document.getElementById('register-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  const originalText = submitBtn ? submitBtn.textContent : 'Create Account';
   const fd = new FormData(e.target);
-  store.register({
-    name: fd.get('name'),
-    email: fd.get('email'),
-    role: selectedRole
-  });
-  showToast('Account created! Welcome to LeaseBilis.');
-  window.location.href = selectedRole === 'landlord' ? './landlord.html' : './home.html';
+
+  const payload = {
+    name: (fd.get('name') || '').toString().trim(),
+    email: (fd.get('email') || '').toString().trim(),
+    password: (fd.get('password') || '').toString()
+  };
+
+  try {
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Creating account...';
+    }
+
+    const data = await apiRequest('/auth/register', {
+      method: 'POST',
+      body: payload
+    });
+
+    const token = data?.access_token || data?.token;
+    if (token) authToken.set(token);
+
+    const registeredRole = data?.user?.role || selectedRole;
+    store.register({
+      name: data?.user?.name || payload.name,
+      email: data?.user?.email || payload.email,
+      role: registeredRole
+    });
+
+    showToast('Account created! Welcome to LeaseBilis.');
+    window.location.href = registeredRole === 'landlord' ? './landlord.html' : './home.html';
+  } catch (err) {
+    console.error('Register error:', err);
+    showToast(err.message || 'Registration failed.', 'error');
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = originalText;
+    }
+  }
 });
