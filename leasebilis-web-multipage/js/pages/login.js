@@ -1,7 +1,8 @@
 import { store } from '../state/store.js';
-import { getBrandLogoSVG, getHeroIllustrationSVG } from '../utils/illustrations.js';
+import { getBrandLogoSVG } from '../utils/illustrations.js';
 import { showToast } from '../components/toast.js';
 import { apiRequest, authToken } from '../api/client.js';
+
 const root = document.getElementById('app-root');
 
 root.innerHTML = `
@@ -16,7 +17,7 @@ root.innerHTML = `
     </div>
 
     <div style="margin-top:2rem;">
-     <img src="./images/login-banner.png" alt="LeaseBilis Branding" class="auth-hero-img" />
+      <img src="./images/login-banner.png" alt="LeaseBilis Branding" class="auth-hero-img" />
     </div>
   </section>
 
@@ -28,7 +29,7 @@ root.innerHTML = `
       <form id="login-form">
         <div class="form-group">
           <label class="form-label" for="login-email">Email Address</label>
-          <input id="login-email" name="email" type="email" class="form-control" placeholder="alex.rivera@leasebilis.ph" required />
+          <input id="login-email" name="email" type="email" class="form-control" placeholder="juan@example.com" required />
         </div>
 
         <div class="form-group">
@@ -58,16 +59,54 @@ root.innerHTML = `
   </section>
 `;
 
-document.getElementById('login-form').addEventListener('submit', (e) => {
+document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const submitBtn = e.target.querySelector('button[type="submit"]');
+  const originalText = submitBtn ? submitBtn.textContent : 'Sign In';
   const fd = new FormData(e.target);
-  const role = fd.get('role');
-  store.login({ email: fd.get('email'), role });
-  showToast('Signed in successfully!');
-  window.location.href = role === 'landlord' ? './landlord.html' : './home.html';
+
+  const selectedRole = (fd.get('role') || 'tenant').toString();
+  const payload = {
+    email: (fd.get('email') || '').toString().trim(),
+    password: (fd.get('password') || '').toString()
+  };
+
+  try {
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Signing in...';
+    }
+
+    const data = await apiRequest('/auth/login', {
+      method: 'POST',
+      body: payload
+    });
+
+    const token = data?.access_token || data?.token;
+    if (token) authToken.set(token);
+
+    const userRole = data?.user?.role || selectedRole;
+    store.login({
+      name: data?.user?.name,
+      email: data?.user?.email || payload.email,
+      role: userRole
+    });
+
+    showToast('Signed in successfully!');
+    window.location.href = userRole === 'landlord' ? './landlord.html' : './home.html';
+  } catch (err) {
+    console.error('Login error:', err);
+    showToast(err.message || 'Invalid email or password.', 'error');
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = originalText;
+    }
+  }
 });
 
 document.getElementById('demo-login-btn').addEventListener('click', () => {
-  store.login({ email: 'alex.rivera@leasebilis.ph', role: 'tenant' });
+  authToken.clear();
+  store.login({ name: 'Demo Tenant', email: 'demo@leasebilis.ph', role: 'tenant' });
   window.location.href = './home.html';
 });
