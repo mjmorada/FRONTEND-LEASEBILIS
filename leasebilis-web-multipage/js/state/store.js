@@ -1,7 +1,7 @@
 import { mockProperties } from '../data/mockProperties.js';
 import { initialUserData } from '../data/mockUserData.js';
 
-const STORAGE_KEY = 'leasebilis_mpa_state_v6';
+const STORAGE_KEY = 'leasebilis_mpa_state_v7';
 
 function loadInitialState() {
   try {
@@ -202,7 +202,9 @@ class Store {
       variant: listingInput.type.toLowerCase(),
       coords: {
         x: Math.floor(25 + Math.random() * 55),
-        y: Math.floor(22 + Math.random() * 56)
+        y: Math.floor(22 + Math.random() * 56),
+        lat: 13.6240 + (Math.random() - 0.5) * 0.015,
+        lng: 123.1850 + (Math.random() - 0.5) * 0.015
       },
       amenities: ['24/7 Security', 'Fiber Ready', 'Digital Contract'],
       description: listingInput.description

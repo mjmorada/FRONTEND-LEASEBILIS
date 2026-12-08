@@ -19,7 +19,7 @@ export const mockProperties = [
     landlordName: 'Lourdes Mendoza',
     landlordResponse: 'Replies within 1 hour',
     variant: 'apartment',
-    coords: { x: 32, y: 52 },
+    coords: { x: 32, y: 52, lat: 13.6303, lng: 123.1913 },
     amenities: ['Fiber Wi-Fi Ready', 'Gated Compound', 'Laundry Area', 'Near Centro', 'Air Conditioning'],
     description: 'Clean and quiet 1-bedroom apartment in Brgy. Francia with quick access to Naga Centro, schools, and public transport.'
   },
@@ -43,7 +43,7 @@ export const mockProperties = [
     landlordName: 'Ramon Alcala',
     landlordResponse: 'Replies within 2 hours',
     variant: 'studio',
-    coords: { x: 48, y: 34 },
+    coords: { x: 48, y: 34, lat: 13.6376, lng: 123.1902 },
     amenities: ['CCTV Security', 'Inverter AC', 'Study Desk', 'Own Sub-meter', 'Wi-Fi Ready'],
     description: 'Move-in ready studio unit in Liboton, walking distance to universities, convenience stores, and jeepney routes.'
   },
@@ -67,7 +67,7 @@ export const mockProperties = [
     landlordName: 'Teresita Imperial',
     landlordResponse: 'Replies within 1 hour',
     variant: 'Boardinghouse',
-    coords: { x: 68, y: 46 },
+    coords: { x: 68, y: 46, lat: 13.6280, lng: 123.1993 },
     amenities: ['1-Car Garage', '24/7 Security', 'Balcony', 'Pet Friendly', 'Near Dining Strip'],
     description: 'Spacious 2-bedroom townhouse along Magsaysay Avenue, minutes from restaurants, cafes, and major commercial hubs in Naga City.'
   }
