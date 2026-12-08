@@ -18,7 +18,7 @@ root.innerHTML = `
     </div>
 
     <div style="margin-top:2rem;">
-      <img src="./images/login-banner.png" alt="LeaseBilis Branding" class="auth-hero-img" />
+      <img src="./images/leasebilis.jpg" alt="LeaseBilis Branding" class="auth-hero-img" />
     </div>
   </section>
 
