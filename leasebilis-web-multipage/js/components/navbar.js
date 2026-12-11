@@ -1,7 +1,6 @@
 import { store } from '../state/store.js';
 import { getBrandLogoSVG } from '../utils/illustrations.js';
 import { escapeHTML } from '../utils/formatters.js';
-import { showToast } from './toast.js';
 
 export function renderNavbar(activePage) {
   const root = document.getElementById('navbar-root');
@@ -10,17 +9,34 @@ export function renderNavbar(activePage) {
   const { currentUser, threads } = store.getState();
   const unreadCount = threads.reduce((acc, t) => acc + (t.unread || 0), 0);
 
-  const navItems = [
-    { key: 'explore', href: './explore.html', label: 'Explore' },
-    { key: 'map', href: './map.html', label: 'Map View' },
-    { key: 'leases', href: './leases.html', label: 'My Leases' },
-    {
-      key: 'messages',
-      href: './messages.html',
-      label: unreadCount > 0 ? `Messages (${unreadCount})` : 'Messages'
-    },
-    { key: 'landlord', href: './landlord.html', label: 'Landlord Portal' }
-  ];
+  const isAuthenticated = Boolean(currentUser?.isAuthenticated);
+  const role = currentUser?.role || 'tenant';
+
+  const navItems = [];
+
+  if (isAuthenticated) {
+    navItems.push(
+      { key: 'explore', href: './explore.html', label: 'Explore' },
+      { key: 'map', href: './map.html', label: 'Map View' },
+      { key: 'leases', href: './leases.html', label: 'My Leases' },
+      {
+        key: 'messages',
+        href: './messages.html',
+        label: unreadCount > 0 ? `Messages (${unreadCount})` : 'Messages'
+      }
+    );
+
+    if (role === 'landlord') {
+      navItems.push({ key: 'landlord', href: './landlord.html', label: 'Landlord Portal' });
+    }
+
+    if (role === 'admin') {
+      navItems.push({ key: 'admin', href: './admin.html', label: 'Admin Portal' });
+    }
+  }
+
+  const roleLabel =
+    role === 'admin' ? 'Admin' : role === 'landlord' ? 'Landlord' : 'Tenant';
 
   root.innerHTML = `
     <div class="container navbar-inner">
@@ -29,24 +45,30 @@ export function renderNavbar(activePage) {
         <span>LeaseBilis</span>
       </a>
 
-      <nav class="nav-links" aria-label="Main navigation">
-        ${navItems
-          .map(
-            (item) => `
-            <a href="${item.href}" class="nav-link ${activePage === item.key ? 'active' : ''}">
-              ${item.label}
-            </a>`
-          )
-          .join('')}
-      </nav>
+      ${
+        navItems.length > 0
+          ? `
+        <nav class="nav-links" aria-label="Main navigation">
+          ${navItems
+            .map(
+              (item) => `
+              <a href="${item.href}" class="nav-link ${activePage === item.key ? 'active' : ''}">
+                ${item.label}
+              </a>`
+            )
+            .join('')}
+        </nav>
+      `
+          : ''
+      }
 
       <div class="nav-actions">
         ${
-          currentUser.isAuthenticated
+          isAuthenticated
             ? `
-          <button id="role-switch-btn" class="btn btn-sm btn-ghost-light" type="button" title="Switch active workspace role">
-            ${escapeHTML(currentUser.name.split(' ')[0])} (${currentUser.role === 'tenant' ? 'Tenant' : 'Landlord'})
-          </button>
+          <span class="btn btn-sm btn-ghost-light" style="cursor:default;">
+            ${escapeHTML((currentUser.name || 'User').split(' ')[0])} (${roleLabel})
+          </span>
           <button id="logout-btn" class="btn btn-sm btn-secondary" type="button">Sign Out</button>
         `
             : `
@@ -57,19 +79,6 @@ export function renderNavbar(activePage) {
       </div>
     </div>
   `;
-
-  const roleBtn = root.querySelector('#role-switch-btn');
-  if (roleBtn) {
-    roleBtn.addEventListener('click', () => {
-      const nextRole = store.toggleRole();
-      showToast(`Switched to ${nextRole === 'tenant' ? 'Tenant' : 'Landlord'} mode`);
-      if (nextRole === 'landlord' && activePage !== 'landlord') {
-        window.location.href = './landlord.html';
-      } else if (nextRole === 'tenant' && activePage === 'landlord') {
-        window.location.href = './leases.html';
-      }
-    });
-  }
 
   const logoutBtn = root.querySelector('#logout-btn');
   if (logoutBtn) {
