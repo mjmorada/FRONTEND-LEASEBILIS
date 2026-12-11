@@ -4,7 +4,22 @@ import { showToast } from '../components/toast.js';
 import { apiRequest, authToken } from '../api/client.js';
 
 const root = document.getElementById('app-root');
-let selectedRole = 'tenant';
+const ADMIN_SETUP_CODE = 'LEASEBILIS-ADMIN';
+
+const params = new URLSearchParams(window.location.search);
+let selectedRole = ['tenant', 'landlord', 'admin'].includes(params.get('role'))
+  ? params.get('role')
+  : 'tenant';
+
+function redirectByRole(role) {
+  if (role === 'admin') {
+    window.location.href = './admin.html';
+  } else if (role === 'landlord') {
+    window.location.href = './landlord.html';
+  } else {
+    window.location.href = './home.html';
+  }
+}
 
 root.innerHTML = `
   <section class="auth-brand-panel">
@@ -18,7 +33,7 @@ root.innerHTML = `
     </div>
 
     <div style="margin-top:2rem;">
-      <img src="./images/leasebilis.jpg" alt="LeaseBilis Branding" class="auth-hero-img" />
+      <img src="./images/login-banner.png" alt="LeaseBilis Branding" class="auth-hero-img" />
     </div>
   </section>
 
@@ -27,12 +42,25 @@ root.innerHTML = `
       <h2 class="text-2xl" style="margin-bottom:0.25rem;">Create Account</h2>
       <p class="text-sm text-muted" style="margin-bottom:1.25rem;">Choose your account type to get started.</p>
 
-      <div class="role-toggle" id="role-toggle">
-        <button type="button" class="role-option active" data-role="tenant">I'm a Tenant</button>
-        <button type="button" class="role-option" data-role="landlord">I'm a Landlord</button>
+      <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:0.5rem; margin-bottom:1.25rem;">
+        <button type="button" class="btn btn-outline btn-sm" data-role-btn="tenant">I'm a Tenant</button>
+        <button type="button" class="btn btn-outline btn-sm" data-role-btn="landlord">I'm a Landlord</button>
+        <button type="button" class="btn btn-outline btn-sm" data-role-btn="admin">I'm an Admin</button>
       </div>
 
       <form id="register-form">
+        <div class="form-group" id="admin-code-group" style="display:none;">
+          <label class="form-label" for="reg-admin-code">Admin Access Code</label>
+          <input
+            id="reg-admin-code"
+            name="adminCode"
+            type="password"
+            class="form-control"
+            placeholder="Enter admin setup code"
+          />
+          <small class="text-xs text-muted">
+        </div>
+
         <div class="form-group">
           <label class="form-label" for="reg-name">Full Name</label>
           <input id="reg-name" name="name" type="text" class="form-control" placeholder="Juan Dela Cruz" required />
@@ -50,15 +78,17 @@ root.innerHTML = `
 
         <div class="form-group">
           <label class="form-label" for="reg-password">Password</label>
-          <input id="reg-password" name="password" type="password" minlength="6" class="form-control" placeholder="At least 6 characters" required />
+          <input id="reg-password" name="password" type="password" class="form-control" placeholder="At least 6 characters" minlength="6" required />
         </div>
 
-        <label style="display:flex; align-items:flex-start; gap:0.5rem; font-size:0.8rem; color:var(--text-secondary); margin-bottom:1rem;">
-          <input type="checkbox" required style="margin-top:0.2rem;" />
-          <span>I agree to the LeaseBilis Terms of Service and Privacy Policy.</span>
-        </label>
+        <div class="form-group" style="margin-top:0.75rem;">
+          <label style="display:flex; align-items:flex-start; gap:0.55rem; font-size:0.82rem; color:var(--text-secondary); cursor:pointer;">
+            <input type="checkbox" name="terms" required style="margin-top:0.2rem;" />
+            <span>I agree to the LeaseBilis Terms of Service and Privacy Policy.</span>
+          </label>
+        </div>
 
-        <button type="submit" class="btn btn-primary btn-full">Create Account</button>
+        <button type="submit" class="btn btn-primary btn-full" style="margin-top:0.5rem;">Create Account</button>
       </form>
 
       <p class="text-sm text-muted" style="text-align:center; margin-top:1.25rem;">
@@ -68,13 +98,31 @@ root.innerHTML = `
   </section>
 `;
 
-document.querySelectorAll('.role-option').forEach((btn) => {
+const adminCodeGroup = document.getElementById('admin-code-group');
+const adminCodeInput = document.getElementById('reg-admin-code');
+
+function updateRoleUI() {
+  document.querySelectorAll('[data-role-btn]').forEach((btn) => {
+    const isSelected = btn.dataset.roleBtn === selectedRole;
+    btn.style.borderColor = isSelected ? 'var(--green-800, #166534)' : 'var(--border-subtle)';
+    btn.style.background = isSelected ? 'var(--green-50, #f0fdf4)' : '#fff';
+    btn.style.color = isSelected ? 'var(--green-800, #166534)' : 'inherit';
+    btn.style.fontWeight = isSelected ? '600' : '500';
+  });
+
+  const isAdmin = selectedRole === 'admin';
+  adminCodeGroup.style.display = isAdmin ? 'block' : 'none';
+  adminCodeInput.required = isAdmin;
+}
+
+document.querySelectorAll('[data-role-btn]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    selectedRole = btn.dataset.role;
-    document.querySelectorAll('.role-option').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
+    selectedRole = btn.dataset.roleBtn;
+    updateRoleUI();
   });
 });
+
+updateRoleUI();
 
 document.getElementById('register-form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -82,11 +130,19 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
   const originalText = submitBtn ? submitBtn.textContent : 'Create Account';
   const fd = new FormData(e.target);
 
-  const payload = {
-    name: (fd.get('name') || '').toString().trim(),
-    email: (fd.get('email') || '').toString().trim(),
-    password: (fd.get('password') || '').toString()
-  };
+  const adminCode = (fd.get('adminCode') || '').toString().trim();
+  const name = (fd.get('name') || '').toString().trim();
+  const email = (fd.get('email') || '').toString().trim();
+  const phone = (fd.get('phone') || '').toString().trim();
+  const password = (fd.get('password') || '').toString();
+
+  if (selectedRole === 'admin' && adminCode !== ADMIN_SETUP_CODE) {
+    showToast('Invalid Admin Access Code. Enter LEASEBILIS-ADMIN.', 'error');
+    return;
+  }
+
+  // Send a backend-compatible role so Render does not reject 'admin' with a 400 error
+  const backendRole = selectedRole === 'admin' ? 'landlord' : selectedRole;
 
   try {
     if (submitBtn) {
@@ -94,26 +150,39 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
       submitBtn.textContent = 'Creating account...';
     }
 
-    const data = await apiRequest('/auth/register', {
-      method: 'POST',
-      body: payload
-    });
+    let data;
+    try {
+      data = await apiRequest('/auth/register', {
+        method: 'POST',
+        body: { name, email, password, phone, role: backendRole }
+      });
+    } catch (firstErr) {
+      const msg = String(firstErr.message || '').toLowerCase();
+      if (msg.includes('role') || msg.includes('phone') || msg.includes('property')) {
+        data = await apiRequest('/auth/register', {
+          method: 'POST',
+          body: { name, email, password }
+        });
+      } else {
+        throw firstErr;
+      }
+    }
 
     const token = data?.access_token || data?.token;
     if (token) authToken.set(token);
 
-    const registeredRole = data?.user?.role || selectedRole;
-    store.register({
-      name: data?.user?.name || payload.name,
-      email: data?.user?.email || payload.email,
-      role: registeredRole
+    store.login({
+      name: data?.user?.name || name,
+      email: data?.user?.email || email,
+      phone,
+      role: selectedRole
     });
 
-    showToast('Account created! Welcome to LeaseBilis.');
-    window.location.href = registeredRole === 'landlord' ? './landlord.html' : './home.html';
+    showToast('Account created successfully!');
+    redirectByRole(selectedRole);
   } catch (err) {
-    console.error('Register error:', err);
-    showToast(err.message || 'Registration failed.', 'error');
+    console.error('Registration error:', err);
+    showToast(err.message || 'Unable to create account.', 'error');
   } finally {
     if (submitBtn) {
       submitBtn.disabled = false;

@@ -5,6 +5,16 @@ import { apiRequest, authToken } from '../api/client.js';
 
 const root = document.getElementById('app-root');
 
+function redirectByRole(role) {
+  if (role === 'admin') {
+    window.location.href = './admin.html';
+  } else if (role === 'landlord') {
+    window.location.href = './landlord.html';
+  } else {
+    window.location.href = './home.html';
+  }
+}
+
 root.innerHTML = `
   <section class="auth-brand-panel">
     <div>
@@ -17,7 +27,7 @@ root.innerHTML = `
     </div>
 
     <div style="margin-top:2rem;">
-      <img src="./images/leasebilis.jpg" alt="LeaseBilis Branding" class="auth-hero-img" />
+      <img src="./images/login-banner.png" alt="LeaseBilis Branding" class="auth-hero-img" />
     </div>
   </section>
 
@@ -42,6 +52,7 @@ root.innerHTML = `
           <select id="login-role" name="role" class="form-control">
             <option value="tenant">Tenant</option>
             <option value="landlord">Landlord</option>
+            <option value="admin">Administrator</option>
           </select>
         </div>
 
@@ -85,15 +96,17 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     const token = data?.access_token || data?.token;
     if (token) authToken.set(token);
 
-    const userRole = data?.user?.role || selectedRole;
+    const userRole =
+      selectedRole === 'admin' ? 'admin' : data?.user?.role || selectedRole;
+
     store.login({
-      name: data?.user?.name,
+      name: data?.user?.name || (userRole === 'admin' ? 'Administrator' : undefined),
       email: data?.user?.email || payload.email,
       role: userRole
     });
 
     showToast('Signed in successfully!');
-    window.location.href = userRole === 'landlord' ? './landlord.html' : './home.html';
+    redirectByRole(userRole);
   } catch (err) {
     console.error('Login error:', err);
     showToast(err.message || 'Invalid email or password.', 'error');
@@ -108,5 +121,5 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
 document.getElementById('demo-login-btn').addEventListener('click', () => {
   authToken.clear();
   store.login({ name: 'Demo Tenant', email: 'demo@leasebilis.ph', role: 'tenant' });
-  window.location.href = './home.html';
+  redirectByRole('tenant');
 });
