@@ -17,14 +17,18 @@ export function renderNavbar(activePage) {
   if (isAuthenticated) {
     navItems.push(
       { key: 'explore', href: './explore.html', label: 'Explore' },
-      { key: 'map', href: './map.html', label: 'Map View' },
-      { key: 'leases', href: './leases.html', label: 'My Leases' },
-      {
-        key: 'messages',
-        href: './messages.html',
-        label: unreadCount > 0 ? `Messages (${unreadCount})` : 'Messages'
-      }
+      { key: 'map', href: './map.html', label: 'Map View' }
     );
+
+    if (role === 'tenant') {
+      navItems.push({ key: 'leases', href: './leases.html', label: 'My Leases' });
+    }
+
+    navItems.push({
+      key: 'messages',
+      href: './messages.html',
+      label: unreadCount > 0 ? `Messages (${unreadCount})` : 'Messages'
+    });
 
     if (role === 'landlord') {
       navItems.push({ key: 'landlord', href: './landlord.html', label: 'Landlord Portal' });
