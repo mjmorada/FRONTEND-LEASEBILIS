@@ -151,13 +151,13 @@ export function openAddListingModal() {
     <form id="add-listing-form">
       <div class="form-group">
         <label class="form-label">Property Title</label>
-        <input name="title" class="form-control" placeholder="e.g., Salcedo Park 1BR Loft" required />
+        <input name="title" class="form-control" placeholder="e.g., Naga City" required />
       </div>
 
       <div class="grid-2">
         <div class="form-group">
           <label class="form-label">Neighborhood / Address</label>
-          <input name="location" class="form-control" placeholder="e.g., Salcedo Village, Makati" required />
+          <input name="location" class="form-control" placeholder="e.g., Naga City" required />
         </div>
         <div class="form-group">
           <label class="form-label">Property Type</label>
@@ -173,7 +173,7 @@ export function openAddListingModal() {
       <div class="grid-3">
         <div class="form-group">
           <label class="form-label">Monthly Rent (₱)</label>
-          <input name="price" type="number" min="5000" step="500" class="form-control" value="22000" required />
+          <input name="price" type="number" min="5000" step="500" class="form-control" value="8500" required />
         </div>
         <div class="form-group">
           <label class="form-label">Bedrooms</label>
