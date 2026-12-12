@@ -166,6 +166,7 @@ export function openAddListingModal() {
             <option value="Studio">Studio</option>
             <option value="Apartment">Apartment</option>
             <option value="Townhouse">Townhouse</option>
+            <option value="Townhouse">Boardinghouse</option>
           </select>
         </div>
       </div>
@@ -173,7 +174,7 @@ export function openAddListingModal() {
       <div class="grid-3">
         <div class="form-group">
           <label class="form-label">Monthly Rent (₱)</label>
-          <input name="price" type="number" min="5000" step="500" class="form-control" value="8500" required />
+          <input name="price" type="number" min="1000" step="500" class="form-control" value="8500" required />
         </div>
         <div class="form-group">
           <label class="form-label">Bedrooms</label>
