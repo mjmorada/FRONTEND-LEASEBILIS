@@ -4,6 +4,28 @@ import { showToast } from '../components/toast.js';
 import { apiRequest, authToken } from '../api/client.js';
 
 const root = document.getElementById('app-root');
+const ROLES_STORAGE_KEY = 'leasebilis_account_roles_v1';
+
+function getSavedRoleForEmail(email) {
+  try {
+    const map = JSON.parse(localStorage.getItem(ROLES_STORAGE_KEY) || '{}');
+    return map[(email || '').trim().toLowerCase()] || null;
+  } catch {
+    return null;
+  }
+}
+
+function saveRoleForEmail(email, role) {
+  try {
+    const key = (email || '').trim().toLowerCase();
+    if (!key || !role) return;
+    const map = JSON.parse(localStorage.getItem(ROLES_STORAGE_KEY) || '{}');
+    map[key] = role;
+    localStorage.setItem(ROLES_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function redirectByRole(role) {
   if (role === 'admin') {
@@ -70,6 +92,16 @@ root.innerHTML = `
   </section>
 `;
 
+const emailInput = document.getElementById('login-email');
+const roleSelect = document.getElementById('login-role');
+
+emailInput.addEventListener('blur', () => {
+  const savedRole = getSavedRoleForEmail(emailInput.value);
+  if (savedRole && ['tenant', 'landlord', 'admin'].includes(savedRole)) {
+    roleSelect.value = savedRole;
+  }
+});
+
 document.getElementById('login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const submitBtn = e.target.querySelector('button[type="submit"]');
@@ -96,8 +128,8 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     const token = data?.access_token || data?.token;
     if (token) authToken.set(token);
 
-    const userRole =
-      selectedRole === 'admin' ? 'admin' : data?.user?.role || selectedRole;
+    const userRole = selectedRole || data?.user?.role || 'tenant';
+    saveRoleForEmail(payload.email, userRole);
 
     store.login({
       name: data?.user?.name || (userRole === 'admin' ? 'Administrator' : undefined),
