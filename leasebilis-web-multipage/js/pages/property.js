@@ -27,6 +27,8 @@ mountPage('explore', (container) => {
   document.title = `${property.title} — LeaseBilis`;
   const isFav = favorites.includes(property.id);
   const moveInTotal = property.price * (property.advanceMonths + property.depositMonths);
+  const photoSrc =
+    property.image || (Array.isArray(property.images) ? property.images[0] : '');
 
   container.innerHTML = `
     <section class="page-section">
@@ -39,7 +41,11 @@ mountPage('explore', (container) => {
           <div style="display:flex; flex-direction:column; gap:1.25rem;">
             <div class="card">
               <div style="height:310px; background:var(--green-50); overflow:hidden;">
-                ${getPropertySVG(property.variant)}
+                ${
+                  photoSrc
+                    ? `<img src="${escapeHTML(photoSrc)}" alt="${escapeHTML(property.title)}" style="width:100%; height:100%; object-fit:cover; display:block;" />`
+                    : getPropertySVG(property.variant)
+                }
               </div>
               <div class="card-body">
                 <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:0.75rem; align-items:flex-start;">

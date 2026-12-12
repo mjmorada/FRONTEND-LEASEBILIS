@@ -4,6 +4,29 @@ import { showToast } from './toast.js';
 
 const getBackdrop = () => document.getElementById('modal-root');
 
+function compressImageFile(file, maxWidth = 900, quality = 0.78) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxWidth / img.width);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => reject(new Error('Invalid image file.'));
+      img.src = reader.result;
+    };
+    reader.onerror = () => reject(new Error('Could not read file.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export function closeModal() {
   const backdrop = getBackdrop();
   if (!backdrop) return;
@@ -138,35 +161,63 @@ export function openPaymentModal(payment) {
 }
 
 export function openAddListingModal() {
+  let uploadedImageDataUrl = '';
+
   openModal(
     `
     <div class="modal-header">
       <div>
         <h3 class="text-lg">List a New Property</h3>
-        <p class="text-xs text-muted">Publish directly to the LeaseBilis catalog</p>
+        <p class="text-xs text-muted">Publish directly to the LeaseBilis Naga City catalog</p>
       </div>
       <button type="button" class="btn btn-sm btn-outline" data-close-modal>✕</button>
     </div>
 
     <form id="add-listing-form">
       <div class="form-group">
+        <label class="form-label" for="listing-photo">Property Photo</label>
+        <input
+          id="listing-photo"
+          name="photo"
+          type="file"
+          accept="image/*"
+          class="form-control"
+        />
+        <div id="listing-photo-preview-wrap" style="display:none; margin-top:0.65rem; position:relative;">
+          <img
+            id="listing-photo-preview"
+            alt="Property preview"
+            style="width:100%; max-height:170px; object-fit:cover; border-radius:8px; border:1px solid var(--border-subtle);"
+          />
+          <button
+            type="button"
+            id="remove-listing-photo"
+            class="btn btn-sm btn-secondary"
+            style="position:absolute; top:0.45rem; right:0.45rem;"
+          >
+            Remove
+          </button>
+        </div>
+      </div>
+
+      <div class="form-group">
         <label class="form-label">Property Title</label>
-        <input name="title" class="form-control" placeholder="e.g., Naga City" required />
+        <input name="title" class="form-control" placeholder="e.g., Magsaysay Avenue 1BR Apartment" required />
       </div>
 
       <div class="grid-2">
         <div class="form-group">
           <label class="form-label">Neighborhood / Address</label>
-          <input name="location" class="form-control" placeholder="e.g., Naga City" required />
+          <input name="location" class="form-control" placeholder="e.g., Brgy. Liboton, Naga City" required />
         </div>
         <div class="form-group">
           <label class="form-label">Property Type</label>
           <select name="type" class="form-control">
+            <option value="Apartment">Apartment</option>
             <option value="Condo">Condo</option>
             <option value="Studio">Studio</option>
-            <option value="Apartment">Apartment</option>
             <option value="Townhouse">Townhouse</option>
-            <option value="Townhouse">Boardinghouse</option>
+            <option value="Boardinghouse">Boardinghouse</option>
           </select>
         </div>
       </div>
@@ -214,6 +265,35 @@ export function openAddListingModal() {
     </form>
     `,
     (backdrop) => {
+      const photoInput = backdrop.querySelector('#listing-photo');
+      const previewWrap = backdrop.querySelector('#listing-photo-preview-wrap');
+      const previewImg = backdrop.querySelector('#listing-photo-preview');
+      const removePhotoBtn = backdrop.querySelector('#remove-listing-photo');
+
+      photoInput.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        try {
+          uploadedImageDataUrl = await compressImageFile(file);
+          previewImg.src = uploadedImageDataUrl;
+          previewWrap.style.display = 'block';
+        } catch (err) {
+          console.error(err);
+          showToast('Unable to load selected image.', 'error');
+          photoInput.value = '';
+          uploadedImageDataUrl = '';
+          previewWrap.style.display = 'none';
+        }
+      });
+
+      removePhotoBtn.addEventListener('click', () => {
+        photoInput.value = '';
+        uploadedImageDataUrl = '';
+        previewImg.removeAttribute('src');
+        previewWrap.style.display = 'none';
+      });
+
       backdrop.querySelector('#add-listing-form').addEventListener('submit', (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
@@ -227,7 +307,8 @@ export function openAddListingModal() {
           areaSqm: fd.get('areaSqm'),
           furnished: fd.get('furnished'),
           petFriendly: fd.get('petFriendly') === 'on',
-          description: fd.get('description')
+          description: fd.get('description'),
+          image: uploadedImageDataUrl
         });
         closeModal();
         showToast('New property published to Explore & Map View!');
