@@ -17,7 +17,6 @@ export const mockProperties = [
     depositMonths: 1,
     advanceMonths: 1,
     landlordName: 'Lourdes Mendoza',
-    landlordEmail: 'lourdes.mendoza@leasebilis.ph',
     landlordResponse: 'Replies within 1 hour',
     variant: 'apartment',
     coords: { x: 32, y: 52, lat: 13.6303, lng: 123.1913 },
@@ -42,7 +41,6 @@ export const mockProperties = [
     depositMonths: 1,
     advanceMonths: 1,
     landlordName: 'Ramon Alcala',
-    landlordEmail: 'ramon.alcala@leasebilis.ph',
     landlordResponse: 'Replies within 2 hours',
     variant: 'studio',
     coords: { x: 48, y: 34, lat: 13.6376, lng: 123.1902 },
@@ -54,7 +52,7 @@ export const mockProperties = [
     title: 'Magsaysay Avenue 2BR Boardinghouse',
     location: 'Magsaysay Ave., Naga City',
     city: 'Naga City',
-    type: 'Boardinghouse',
+    type: 'Townhouse',
     price: 10000,
     bedrooms: 2,
     bathrooms: 2,
@@ -67,11 +65,10 @@ export const mockProperties = [
     depositMonths: 2,
     advanceMonths: 1,
     landlordName: 'Teresita Imperial',
-    landlordEmail: 'teresita.imperial@leasebilis.ph',
     landlordResponse: 'Replies within 1 hour',
-    variant: 'townhouse',
+    variant: 'Boardinghouse',
     coords: { x: 68, y: 46, lat: 13.6280, lng: 123.1993 },
     amenities: ['1-Car Garage', '24/7 Security', 'Balcony', 'Pet Friendly', 'Near Dining Strip'],
-    description: 'Spacious 2-bedroom residential unit along Magsaysay Avenue, minutes from restaurants, cafes, and major commercial hubs in Naga City.'
+    description: 'Spacious 2-bedroom townhouse along Magsaysay Avenue, minutes from restaurants, cafes, and major commercial hubs in Naga City.'
   }
 ];

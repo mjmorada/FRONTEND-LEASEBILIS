@@ -4,7 +4,7 @@ import { showToast } from '../components/toast.js';
 import { mountPage } from './common.js';
 
 const ADMIN_STORAGE_KEY = 'leasebilis_admin_state_v1';
-const ROLES_STORAGE_KEY = 'leasebilis_account_roles_v1';
+const APP_STORAGE_KEY = 'leasebilis_mpa_state_v7';
 
 const defaultAdminData = {
   users: [
@@ -96,7 +96,7 @@ const defaultAdminData = {
     platformName: 'LeaseBilis Naga City',
     supportEmail: 'support@leasebilis.ph',
     defaultCity: 'Naga City, Camarines Sur',
-    requireListingApproval: false,
+    requireListingApproval: true,
     autoVerifyLandlords: false,
     allowNewRegistrations: true,
     maintenanceMode: false,
@@ -124,16 +124,18 @@ function loadAdminState() {
 
 function saveAdminState(adminState) {
   localStorage.setItem(ADMIN_STORAGE_KEY, JSON.stringify(adminState));
+}
+
+function syncPropertiesToMainStore(updatedProperties) {
+  const current = store.getState();
+  current.properties = updatedProperties;
   try {
-    const roleMap = JSON.parse(localStorage.getItem(ROLES_STORAGE_KEY) || '{}');
-    for (const u of adminState.users) {
-      if (u.email && u.role) {
-        roleMap[u.email.trim().toLowerCase()] = u.role;
-      }
-    }
-    localStorage.setItem(ROLES_STORAGE_KEY, JSON.stringify(roleMap));
-  } catch {
-    // Ignore storage error
+    const raw = localStorage.getItem(APP_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : { ...current };
+    parsed.properties = updatedProperties;
+    localStorage.setItem(APP_STORAGE_KEY, JSON.stringify(parsed));
+  } catch (err) {
+    console.error('Failed to sync properties to app storage:', err);
   }
 }
 
@@ -146,7 +148,7 @@ let reportStatusFilter = 'all';
 mountPage('admin', (container) => {
   const { currentUser } = store.getState();
 
-  if (!currentUser || !currentUser.isAuthenticated || currentUser.role !== 'admin') {
+  if (!currentUser || currentUser.role !== 'admin') {
     container.innerHTML = `
       <section class="page-section">
         <div class="container" style="max-width: 560px;">
@@ -170,9 +172,10 @@ mountPage('admin', (container) => {
 
   const adminState = loadAdminState();
 
-  if (!adminState.users.some((u) => (u.email || '').toLowerCase() === (currentUser.email || '').toLowerCase())) {
+  // Ensure currently logged-in admin appears in user list
+  if (!adminState.users.some((u) => u.email.toLowerCase() === currentUser.email.toLowerCase())) {
     adminState.users.unshift({
-      id: `usr-${Date.now().toString().slice(-5)}`,
+      id: `usr-${Date.now()}`,
       name: currentUser.name || 'Admin User',
       email: currentUser.email,
       role: 'admin',
@@ -221,8 +224,8 @@ mountPage('admin', (container) => {
       const filteredUsers = adminState.users.filter((u) => {
         const matchesSearch =
           !userSearch ||
-          (u.name || '').toLowerCase().includes(userSearch) ||
-          (u.email || '').toLowerCase().includes(userSearch);
+          u.name.toLowerCase().includes(userSearch) ||
+          u.email.toLowerCase().includes(userSearch);
         const matchesRole = userRoleFilter === 'all' || u.role === userRoleFilter;
         return matchesSearch && matchesRole;
       });
@@ -501,7 +504,7 @@ mountPage('admin', (container) => {
 
               <label style="display:flex; align-items:center; gap:0.6rem; font-size:0.875rem;">
                 <input type="checkbox" name="autoVerifyLandlords" ${s.autoVerifyLandlords ? 'checked' : ''} />
-                <span>Auto-verify landlord profiles after registration</span>
+                <span>Auto-verify landlord profiles after government ID upload</span>
               </label>
 
               <label style="display:flex; align-items:center; gap:0.6rem; font-size:0.875rem;">
@@ -524,6 +527,7 @@ mountPage('admin', (container) => {
       `;
     }
 
+    // Default tab: 'overview' (View Reports & Platform Summary)
     return `
       <div class="grid-3" style="margin-bottom:1.25rem;">
         <div class="card card-body">
@@ -655,6 +659,7 @@ mountPage('admin', (container) => {
   });
 
   function bindTabEvents() {
+    // Overview: Export CSV
     const exportBtn = container.querySelector('#admin-export-csv');
     if (exportBtn) {
       exportBtn.addEventListener('click', () => {
@@ -670,8 +675,7 @@ mountPage('admin', (container) => {
             `"${(p.landlordName || '').replaceAll('"', '""')}"`
           ])
         ];
-        const csv = rows.map((r) => r.join(',')).join('
-');
+        const csv = rows.map((r) => r.join(',')).join('\n');
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -683,19 +687,13 @@ mountPage('admin', (container) => {
       });
     }
 
+    // Users tab events
     const searchInput = container.querySelector('#admin-user-search');
     if (searchInput) {
-      const hadFocus = document.activeElement === searchInput;
       searchInput.addEventListener('input', (e) => {
         userSearch = e.target.value.trim().toLowerCase();
         rerender();
-        const nextInput = container.querySelector('#admin-user-search');
-        if (nextInput) {
-          nextInput.focus();
-          nextInput.setSelectionRange(nextInput.value.length, nextInput.value.length);
-        }
       });
-      if (hadFocus) searchInput.focus();
     }
 
     const roleFilter = container.querySelector('#admin-user-role-filter');
@@ -715,13 +713,13 @@ mountPage('admin', (container) => {
         const email = (fd.get('email') || '').toString().trim();
         const role = (fd.get('role') || 'tenant').toString();
 
-        if (adminState.users.some((u) => (u.email || '').toLowerCase() === email.toLowerCase())) {
+        if (adminState.users.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
           showToast('A user with this email already exists.', 'error');
           return;
         }
 
         adminState.users.unshift({
-          id: `usr-${Date.now().toString().slice(-5)}`,
+          id: `usr-${Date.now()}`,
           name,
           email,
           role,
@@ -771,6 +769,7 @@ mountPage('admin', (container) => {
       });
     });
 
+    // Properties tab events
     const propFilter = container.querySelector('#admin-prop-filter');
     if (propFilter) {
       propFilter.addEventListener('change', (e) => {
@@ -781,14 +780,13 @@ mountPage('admin', (container) => {
 
     container.querySelectorAll('[data-toggle-prop-verify]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const target = (store.getState().properties || []).find(
-          (p) => p.id === btn.dataset.togglePropVerify
-        );
-        if (target) {
-          const nextVerified = !target.verified;
-          store.updateProperty(target.id, { verified: nextVerified });
+        const currentProps = [...(store.getState().properties || [])];
+        const idx = currentProps.findIndex((p) => p.id === btn.dataset.togglePropVerify);
+        if (idx !== -1) {
+          currentProps[idx] = { ...currentProps[idx], verified: !currentProps[idx].verified };
+          syncPropertiesToMainStore(currentProps);
           showToast(
-            `${target.title} ${nextVerified ? 'approved and verified' : 'set to pending review'}.`
+            `${currentProps[idx].title} ${currentProps[idx].verified ? 'approved and verified' : 'set to pending review'}.`
           );
           rerender();
         }
@@ -797,12 +795,16 @@ mountPage('admin', (container) => {
 
     container.querySelectorAll('[data-delete-prop]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        store.removeProperty(btn.dataset.deleteProp);
+        const updatedProps = (store.getState().properties || []).filter(
+          (p) => p.id !== btn.dataset.deleteProp
+        );
+        syncPropertiesToMainStore(updatedProps);
         showToast('Property listing removed.');
         rerender();
       });
     });
 
+    // Reports tab events
     const reportFilter = container.querySelector('#admin-report-filter');
     if (reportFilter) {
       reportFilter.addEventListener('change', (e) => {
@@ -828,6 +830,7 @@ mountPage('admin', (container) => {
       });
     });
 
+    // Settings tab events
     const settingsForm = container.querySelector('#admin-settings-form');
     if (settingsForm) {
       settingsForm.addEventListener('submit', (e) => {

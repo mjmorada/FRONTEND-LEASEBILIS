@@ -4,8 +4,13 @@ import { openAddListingModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { mountPage } from './common.js';
 
+const APP_STORAGE_KEY = 'leasebilis_mpa_state_v7';
+
+let pendingOwnerEmail = null;
+let knownPropertyIdsBeforeAdd = null;
+
 mountPage('landlord', (container) => {
-  const { currentUser, applications = [], leases = [] } = store.getState();
+  const { currentUser, properties = [], applications = [], leases = [] } = store.getState();
 
   if (!currentUser?.isAuthenticated || (currentUser.role !== 'landlord' && currentUser.role !== 'admin')) {
     container.innerHTML = `
@@ -29,10 +34,52 @@ mountPage('landlord', (container) => {
     return;
   }
 
-  const myProperties = store.getMyProperties();
+  // Tag newly added properties from the modal with the signed-in landlord's email
+  if (pendingOwnerEmail && knownPropertyIdsBeforeAdd) {
+    let updated = false;
+    properties.forEach((p) => {
+      if (!knownPropertyIdsBeforeAdd.has(p.id) && !p.landlordEmail) {
+        p.landlordEmail = pendingOwnerEmail;
+        if (!p.landlordName && currentUser.name) {
+          p.landlordName = currentUser.name;
+        }
+        updated = true;
+      }
+    });
+
+    if (updated) {
+      knownPropertyIdsBeforeAdd = new Set(properties.map((p) => p.id));
+      try {
+        const raw = localStorage.getItem(APP_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          parsed.properties = properties;
+          localStorage.setItem(APP_STORAGE_KEY, JSON.stringify(parsed));
+        }
+      } catch (err) {
+        console.error('Failed to save property owner metadata:', err);
+      }
+    }
+  }
+
+  const ownerEmail = (currentUser.email || '').trim().toLowerCase();
+  const ownerName = (currentUser.name || '').trim().toLowerCase();
+
+  // Only show properties belonging to this landlord account
+  const myProperties = properties.filter((p) => {
+    if (p.landlordEmail) {
+      return p.landlordEmail.trim().toLowerCase() === ownerEmail;
+    }
+    if (p.landlordName && ownerName) {
+      return p.landlordName.trim().toLowerCase() === ownerName;
+    }
+    return false;
+  });
+
   const myPropertyIds = new Set(myProperties.map((p) => p.id));
   const myPropertyTitles = new Set(myProperties.map((p) => (p.title || '').trim().toLowerCase()));
 
+  // Only show tenant applications for this landlord's properties
   const myApplications = applications.filter(
     (app) =>
       myPropertyIds.has(app.propertyId) ||
@@ -62,7 +109,7 @@ mountPage('landlord', (container) => {
         <div class="page-header">
           <div>
             <h1 class="text-2xl">Landlord Portal</h1>
-            <p class="text-sm text-muted">Manage your Naga City rental portfolio, review tenant applications, and publish units.</p>
+            <p class="text-sm text-muted">Manage your rental portfolio, review tenant applications, and publish units.</p>
           </div>
           <button id="open-add-listing-btn" type="button" class="btn btn-primary">+ Add New Property</button>
         </div>
@@ -150,7 +197,7 @@ mountPage('landlord', (container) => {
                   <th>Type</th>
                   <th>Monthly Rent</th>
                   <th>Verification</th>
-                  <th style="text-align:right;">Actions</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
@@ -171,11 +218,8 @@ mountPage('landlord', (container) => {
                     <td>${escapeHTML(p.location)}</td>
                     <td>${escapeHTML(p.type)}</td>
                     <td><strong>${formatPHP(p.price)}</strong></td>
-                    <td><span class="badge ${p.verified ? 'badge-green' : 'badge-amber'}">${p.verified ? 'Verified' : 'Pending Review'}</span></td>
-                    <td style="text-align:right; white-space:nowrap;">
-                      <a href="./property.html?id=${encodeURIComponent(p.id)}" class="btn btn-sm btn-outline">View</a>
-                      <button type="button" class="btn btn-sm btn-danger" data-remove-my-prop="${escapeHTML(p.id)}">Remove</button>
-                    </td>
+                    <td><span class="badge ${p.verified ? 'badge-green' : 'badge-amber'}">${p.verified ? 'Verified' : 'Pending'}</span></td>
+                    <td><a href="./property.html?id=${encodeURIComponent(p.id)}" class="text-xs font-semibold text-green">View →</a></td>
                   </tr>
                 `
                         )
@@ -189,20 +233,18 @@ mountPage('landlord', (container) => {
     </section>
   `;
 
-  container.querySelector('#open-add-listing-btn').addEventListener('click', openAddListingModal);
+  container.querySelector('#open-add-listing-btn').addEventListener('click', () => {
+    const currentProps = store.getState().properties || [];
+    knownPropertyIdsBeforeAdd = new Set(currentProps.map((p) => p.id));
+    pendingOwnerEmail = currentUser.email;
+    openAddListingModal();
+  });
 
   container.querySelectorAll('[data-app-decision]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const status = btn.dataset.appDecision;
       store.updateApplicationStatus(btn.dataset.appId, status);
       showToast(`Application marked as ${status}.`);
-    });
-  });
-
-  container.querySelectorAll('[data-remove-my-prop]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      store.removeProperty(btn.dataset.removeMyProp);
-      showToast('Property removed from your listings.');
     });
   });
 });

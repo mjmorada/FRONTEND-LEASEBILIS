@@ -20,11 +20,11 @@ mountPage('home', (container) => {
             <input type="text" name="search" class="form-control" placeholder="Search Francia, Liboton, Magsaysay..." />
             <select name="type" class="form-control">
               <option value="All">All Types</option>
-              <option value="Apartment">Apartment</option>
               <option value="Condo">Condo</option>
               <option value="Studio">Studio</option>
+              <option value="Apartment">Apartment</option>
               <option value="Townhouse">Townhouse</option>
-              <option value="Boardinghouse">Boardinghouse</option>
+              <option value="BoardingHouse">BoardingHouse</option>
             </select>
             <select name="maxPrice" class="form-control">
               <option value="50000">Any Budget</option>

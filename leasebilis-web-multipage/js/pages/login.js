@@ -1,12 +1,10 @@
 import { store } from '../state/store.js';
 import { getBrandLogoSVG } from '../utils/illustrations.js';
-import { escapeHTML } from '../utils/formatters.js';
 import { showToast } from '../components/toast.js';
 import { apiRequest, authToken } from '../api/client.js';
 
 const root = document.getElementById('app-root');
 const ROLES_STORAGE_KEY = 'leasebilis_account_roles_v1';
-const ADMIN_STORAGE_KEY = 'leasebilis_admin_state_v1';
 
 function getSavedRoleForEmail(email) {
   try {
@@ -17,42 +15,27 @@ function getSavedRoleForEmail(email) {
   }
 }
 
-function getAdminUserRecord(email) {
+function saveRoleForEmail(email, role) {
   try {
-    const raw = localStorage.getItem(ADMIN_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
     const key = (email || '').trim().toLowerCase();
-    return (parsed.users || []).find((u) => (u.email || '').trim().toLowerCase() === key) || null;
+    if (!key || !role) return;
+    const map = JSON.parse(localStorage.getItem(ROLES_STORAGE_KEY) || '{}');
+    map[key] = role;
+    localStorage.setItem(ROLES_STORAGE_KEY, JSON.stringify(map));
   } catch {
-    return null;
+    // Ignore storage errors
   }
 }
 
-function getDashboardUrl(role) {
-  if (role === 'admin') return './admin.html';
-  if (role === 'landlord') return './landlord.html';
-  return './home.html';
-}
-
 function redirectByRole(role) {
-  window.location.href = getDashboardUrl(role);
+  if (role === 'admin') {
+    window.location.href = './admin.html';
+  } else if (role === 'landlord') {
+    window.location.href = './landlord.html';
+  } else {
+    window.location.href = './home.html';
+  }
 }
-
-const existingUser = store.getState().currentUser;
-const activeSessionBanner = existingUser?.isAuthenticated
-  ? `
-    <div class="card" style="background:var(--green-50); border-color:var(--green-700); padding:0.85rem 1rem; margin-bottom:1.25rem;">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
-        <div class="text-xs">
-          <span class="text-muted">Active session in this tab:</span><br />
-          <strong class="text-green">${escapeHTML(existingUser.name)} (${escapeHTML(existingUser.role)})</strong>
-        </div>
-        <a href="${getDashboardUrl(existingUser.role)}" class="btn btn-sm btn-primary">Continue →</a>
-      </div>
-    </div>
-  `
-  : '';
 
 root.innerHTML = `
   <section class="auth-brand-panel">
@@ -66,13 +49,12 @@ root.innerHTML = `
     </div>
 
     <div style="margin-top:2rem;">
-      <img src="./images/login-banner.png" alt="LeaseBilis Branding" class="auth-hero-img" style="border-radius:12px;" />
+      <img src="./images/login-banner.png" alt="LeaseBilis Branding" class="auth-hero-img" />
     </div>
   </section>
 
   <section class="auth-form-panel">
     <div class="auth-card">
-      ${activeSessionBanner}
       <h2 class="text-2xl" style="margin-bottom:0.25rem;">Sign In</h2>
       <p class="text-sm text-muted" style="margin-bottom:1.5rem;">Enter your LeaseBilis account credentials.</p>
 
@@ -132,12 +114,6 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     password: (fd.get('password') || '').toString()
   };
 
-  const adminRecord = getAdminUserRecord(payload.email);
-  if (adminRecord && adminRecord.status === 'suspended') {
-    showToast('This account has been suspended by an administrator.', 'error');
-    return;
-  }
-
   try {
     if (submitBtn) {
       submitBtn.disabled = true;
@@ -152,10 +128,11 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
     const token = data?.access_token || data?.token;
     if (token) authToken.set(token);
 
-    const userRole = selectedRole || adminRecord?.role || data?.user?.role || 'tenant';
+    const userRole = selectedRole || data?.user?.role || 'tenant';
+    saveRoleForEmail(payload.email, userRole);
 
     store.login({
-      name: data?.user?.name || adminRecord?.name || (userRole === 'admin' ? 'Administrator' : undefined),
+      name: data?.user?.name || (userRole === 'admin' ? 'Administrator' : undefined),
       email: data?.user?.email || payload.email,
       role: userRole
     });

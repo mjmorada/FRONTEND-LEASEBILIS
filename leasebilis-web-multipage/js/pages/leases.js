@@ -5,73 +5,7 @@ import { openPaymentModal, openContractModal } from '../components/modal.js';
 import { mountPage } from './common.js';
 
 mountPage('leases', (container) => {
-  const { currentUser, leases, applications, payments, favorites, properties, activeLeasesTab } =
-    store.getState();
-
-  if (!currentUser?.isAuthenticated) {
-    container.innerHTML = `
-      <section class="page-section">
-        <div class="container" style="max-width: 540px;">
-          <div class="card card-body" style="text-align:center; padding:2.25rem;">
-            <span class="badge badge-green" style="margin-bottom:0.75rem;">Tenant Workspace</span>
-            <h1 class="text-xl" style="margin-bottom:0.5rem;">Sign In Required</h1>
-            <p class="text-sm text-secondary" style="margin-bottom:1.5rem;">
-              Sign in with your Tenant account to view your active leases, track applications, and settle monthly rent.
-            </p>
-            <div style="display:flex; gap:0.75rem; justify-content:center; flex-wrap:wrap;">
-              <a href="./login.html" class="btn btn-primary">Sign In</a>
-              <a href="./register.html?role=tenant" class="btn btn-secondary">Register as Tenant</a>
-            </div>
-          </div>
-        </div>
-      </section>
-    `;
-    return;
-  }
-
-  if (currentUser.role !== 'tenant') {
-    const portalHref = currentUser.role === 'admin' ? './admin.html' : './landlord.html';
-    const portalLabel = currentUser.role === 'admin' ? 'Go to Admin Portal' : 'Go to Landlord Portal';
-    container.innerHTML = `
-      <section class="page-section">
-        <div class="container" style="max-width: 540px;">
-          <div class="card card-body" style="text-align:center; padding:2.25rem;">
-            <span class="badge badge-green" style="margin-bottom:0.75rem;">Tenant-Only Section</span>
-            <h1 class="text-xl" style="margin-bottom:0.5rem;">My Leases is for Tenant Accounts</h1>
-            <p class="text-sm text-secondary" style="margin-bottom:1.5rem;">
-              You are currently signed in as a <strong>${escapeHTML(currentUser.role)}</strong>. Manage your properties and requests from your dedicated portal.
-            </p>
-            <div style="display:flex; gap:0.75rem; justify-content:center; flex-wrap:wrap;">
-              <a href="${portalHref}" class="btn btn-primary">${portalLabel}</a>
-              <a href="./explore.html" class="btn btn-outline">Browse Listings</a>
-            </div>
-          </div>
-        </div>
-      </section>
-    `;
-    return;
-  }
-
-  const userEmail = (currentUser.email || '').trim().toLowerCase();
-  const userName = (currentUser.name || '').trim().toLowerCase();
-  const isDemoUser = userEmail === 'demo@leasebilis.ph';
-
-  const myLeases = leases.filter((l) => {
-    if (isDemoUser) return l.tenantEmail === 'demo@leasebilis.ph';
-    return l.tenantEmail && l.tenantEmail.trim().toLowerCase() === userEmail;
-  });
-
-  const myApplications = applications.filter((a) => {
-    if (isDemoUser) return a.applicantEmail === 'demo@leasebilis.ph';
-    if (a.applicantEmail) return a.applicantEmail.trim().toLowerCase() === userEmail;
-    return a.applicantName && a.applicantName.trim().toLowerCase() === userName;
-  });
-
-  const myPayments = payments.filter((p) => {
-    if (isDemoUser) return p.tenantEmail === 'demo@leasebilis.ph';
-    return p.tenantEmail && p.tenantEmail.trim().toLowerCase() === userEmail;
-  });
-
+  const { leases, applications, payments, favorites, properties, activeLeasesTab } = store.getState();
   const savedProperties = properties.filter((p) => favorites.includes(p.id));
 
   container.innerHTML = `
@@ -86,9 +20,9 @@ mountPage('leases', (container) => {
         </div>
 
         <div class="tabs">
-          <button type="button" class="tab-btn ${activeLeasesTab === 'leases' ? 'active' : ''}" data-tab="leases">Active Leases (${myLeases.length})</button>
-          <button type="button" class="tab-btn ${activeLeasesTab === 'applications' ? 'active' : ''}" data-tab="applications">Applications (${myApplications.length})</button>
-          <button type="button" class="tab-btn ${activeLeasesTab === 'payments' ? 'active' : ''}" data-tab="payments">Payments (${myPayments.length})</button>
+          <button type="button" class="tab-btn ${activeLeasesTab === 'leases' ? 'active' : ''}" data-tab="leases">Active Leases (${leases.length})</button>
+          <button type="button" class="tab-btn ${activeLeasesTab === 'applications' ? 'active' : ''}" data-tab="applications">Applications (${applications.length})</button>
+          <button type="button" class="tab-btn ${activeLeasesTab === 'payments' ? 'active' : ''}" data-tab="payments">Payments (${payments.length})</button>
           <button type="button" class="tab-btn ${activeLeasesTab === 'saved' ? 'active' : ''}" data-tab="saved">Saved Units (${savedProperties.length})</button>
         </div>
 
@@ -100,11 +34,9 @@ mountPage('leases', (container) => {
   const tabContent = container.querySelector('#leases-tab-content');
 
   if (activeLeasesTab === 'leases') {
-    tabContent.innerHTML =
-      myLeases.length > 0
-        ? `
+    tabContent.innerHTML = `
       <div class="grid-2">
-        ${myLeases
+        ${leases
           .map(
             (l) => `
           <div class="card card-body">
@@ -129,18 +61,9 @@ mountPage('leases', (container) => {
           )
           .join('')}
       </div>
-    `
-        : `
-      <div class="card card-body" style="text-align:center; padding:2.5rem;">
-        <h3 class="text-base" style="margin-bottom:0.35rem;">No Active Leases Yet</h3>
-        <p class="text-sm text-muted" style="margin-bottom:1rem;">Once a landlord approves your lease application, your active contract will appear here.</p>
-        <a href="./explore.html" class="btn btn-primary btn-sm">Browse Available Units</a>
-      </div>
     `;
   } else if (activeLeasesTab === 'applications') {
-    tabContent.innerHTML =
-      myApplications.length > 0
-        ? `
+    tabContent.innerHTML = `
       <div class="card table-wrap">
         <table class="data-table">
           <thead>
@@ -153,7 +76,7 @@ mountPage('leases', (container) => {
             </tr>
           </thead>
           <tbody>
-            ${myApplications
+            ${applications
               .map(
                 (a) => `
               <tr>
@@ -169,16 +92,9 @@ mountPage('leases', (container) => {
           </tbody>
         </table>
       </div>
-    `
-        : `
-      <div class="card card-body" style="text-align:center; padding:2.5rem;">
-        <p class="text-sm text-muted">You haven't submitted any lease applications yet.</p>
-      </div>
     `;
   } else if (activeLeasesTab === 'payments') {
-    tabContent.innerHTML =
-      myPayments.length > 0
-        ? `
+    tabContent.innerHTML = `
       <div class="card table-wrap">
         <table class="data-table">
           <thead>
@@ -193,7 +109,7 @@ mountPage('leases', (container) => {
             </tr>
           </thead>
           <tbody>
-            ${myPayments
+            ${payments
               .map(
                 (p) => `
               <tr>
@@ -217,11 +133,6 @@ mountPage('leases', (container) => {
           </tbody>
         </table>
       </div>
-    `
-        : `
-      <div class="card card-body" style="text-align:center; padding:2.5rem;">
-        <p class="text-sm text-muted">No rent bills due right now.</p>
-      </div>
     `;
   } else {
     tabContent.innerHTML =
@@ -244,14 +155,14 @@ mountPage('leases', (container) => {
 
   container.querySelectorAll('[data-pay-bill]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const payment = myPayments.find((p) => p.id === btn.dataset.payBill);
+      const payment = payments.find((p) => p.id === btn.dataset.payBill);
       if (payment) openPaymentModal(payment);
     });
   });
 
   container.querySelectorAll('[data-view-contract]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const lease = myLeases.find((l) => l.id === btn.dataset.viewContract);
+      const lease = leases.find((l) => l.id === btn.dataset.viewContract);
       if (lease) openContractModal(lease);
     });
   });

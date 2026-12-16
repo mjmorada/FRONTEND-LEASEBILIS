@@ -1,41 +1,14 @@
 // Point directly to your live Render backend (HTTPS required for Vercel)
 export const API_BASE_URL = 'https://se-backend-project.onrender.com';
 
-const SHARED_TOKEN_KEY = 'leasebilis_auth_token';
-const TAB_TOKEN_KEY = 'leasebilis_tab_token_v1';
+const TOKEN_KEY = 'leasebilis_auth_token';
 
 export const authToken = {
-  get: () => {
-    try {
-      const tabToken = sessionStorage.getItem(TAB_TOKEN_KEY);
-      if (tabToken !== null) return tabToken || null;
-      const sharedToken = localStorage.getItem(SHARED_TOKEN_KEY);
-      if (sharedToken) {
-        sessionStorage.setItem(TAB_TOKEN_KEY, sharedToken);
-        return sharedToken;
-      }
-    } catch {
-      // Fallback if storage is restricted
-    }
-    return null;
-  },
+  get: () => localStorage.getItem(TOKEN_KEY),
   set: (token) => {
-    if (!token) return;
-    try {
-      sessionStorage.setItem(TAB_TOKEN_KEY, token);
-      localStorage.setItem(SHARED_TOKEN_KEY, token);
-    } catch {
-      // Ignore storage errors
-    }
+    if (token) localStorage.setItem(TOKEN_KEY, token);
   },
-  clear: () => {
-    try {
-      sessionStorage.setItem(TAB_TOKEN_KEY, '');
-      localStorage.removeItem(SHARED_TOKEN_KEY);
-    } catch {
-      // Ignore storage errors
-    }
-  }
+  clear: () => localStorage.removeItem(TOKEN_KEY)
 };
 
 export async function apiRequest(endpoint, options = {}) {
@@ -59,11 +32,8 @@ export async function apiRequest(endpoint, options = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    if (response.status === 401 && token) {
+    if (response.status === 401) {
       authToken.clear();
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('leasebilis:session-expired'));
-      }
     }
     const errMsg = Array.isArray(data.message)
       ? data.message.join(', ')
