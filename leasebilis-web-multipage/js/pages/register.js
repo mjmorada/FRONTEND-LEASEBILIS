@@ -1,25 +1,54 @@
 import { store } from '../state/store.js';
 import { getBrandLogoSVG } from '../utils/illustrations.js';
+import { escapeHTML } from '../utils/formatters.js';
 import { showToast } from '../components/toast.js';
 import { apiRequest, authToken } from '../api/client.js';
 
 const root = document.getElementById('app-root');
 const ADMIN_SETUP_CODE = 'LEASEBILIS-ADMIN';
+const ROLES_STORAGE_KEY = 'leasebilis_account_roles_v1';
 
 const params = new URLSearchParams(window.location.search);
 let selectedRole = ['tenant', 'landlord', 'admin'].includes(params.get('role'))
   ? params.get('role')
   : 'tenant';
 
-function redirectByRole(role) {
-  if (role === 'admin') {
-    window.location.href = './admin.html';
-  } else if (role === 'landlord') {
-    window.location.href = './landlord.html';
-  } else {
-    window.location.href = './home.html';
+function saveRoleForEmail(email, role) {
+  try {
+    const key = (email || '').trim().toLowerCase();
+    if (!key || !role) return;
+    const map = JSON.parse(localStorage.getItem(ROLES_STORAGE_KEY) || '{}');
+    map[key] = role;
+    localStorage.setItem(ROLES_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
   }
 }
+
+function getDashboardUrl(role) {
+  if (role === 'admin') return './admin.html';
+  if (role === 'landlord') return './landlord.html';
+  return './home.html';
+}
+
+function redirectByRole(role) {
+  window.location.href = getDashboardUrl(role);
+}
+
+const existingUser = store.getState().currentUser;
+const activeSessionBanner = existingUser?.isAuthenticated
+  ? `
+    <div class="card" style="background:var(--green-50); border-color:var(--green-700); padding:0.85rem 1rem; margin-bottom:1.25rem;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+        <div class="text-xs">
+          <span class="text-muted">Active session in this tab:</span><br />
+          <strong class="text-green">${escapeHTML(existingUser.name)} (${escapeHTML(existingUser.role)})</strong>
+        </div>
+        <a href="${getDashboardUrl(existingUser.role)}" class="btn btn-sm btn-primary">Continue →</a>
+      </div>
+    </div>
+  `
+  : '';
 
 root.innerHTML = `
   <section class="auth-brand-panel">
@@ -39,6 +68,7 @@ root.innerHTML = `
 
   <section class="auth-form-panel">
     <div class="auth-card">
+      ${activeSessionBanner}
       <h2 class="text-2xl" style="margin-bottom:0.25rem;">Create Account</h2>
       <p class="text-sm text-muted" style="margin-bottom:1.25rem;">Choose your account type to get started.</p>
 
@@ -58,7 +88,7 @@ root.innerHTML = `
             class="form-control"
             placeholder="Enter admin setup code"
           />
-          <small class="text-xs text-muted">
+          <small class="text-xs text-muted">Required to register an Administrator account.</small>
         </div>
 
         <div class="form-group">
@@ -171,9 +201,12 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
     const token = data?.access_token || data?.token;
     if (token) authToken.set(token);
 
+    const resolvedEmail = data?.user?.email || email;
+    saveRoleForEmail(resolvedEmail, selectedRole);
+
     store.login({
       name: data?.user?.name || name,
-      email: data?.user?.email || email,
+      email: resolvedEmail,
       phone,
       role: selectedRole
     });

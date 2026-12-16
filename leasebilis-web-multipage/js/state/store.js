@@ -3,18 +3,76 @@ import { initialUserData } from '../data/mockUserData.js';
 import { apiRequest } from '../api/client.js';
 
 const STORAGE_KEY = 'leasebilis_mpa_state_v7';
+const TAB_SESSION_KEY = 'leasebilis_tab_session_v1';
+const LAST_SESSION_KEY = 'leasebilis_last_session_v1';
+
+function loadTabSession(fallbackUser) {
+  try {
+    const tabRaw = sessionStorage.getItem(TAB_SESSION_KEY);
+    if (tabRaw) {
+      const parsedTab = JSON.parse(tabRaw);
+      if (parsedTab && typeof parsedTab.isAuthenticated === 'boolean') {
+        return parsedTab;
+      }
+    }
+
+    const lastRaw = localStorage.getItem(LAST_SESSION_KEY);
+    if (lastRaw) {
+      const parsedLast = JSON.parse(lastRaw);
+      if (parsedLast && parsedLast.isAuthenticated) {
+        sessionStorage.setItem(TAB_SESSION_KEY, JSON.stringify(parsedLast));
+        return parsedLast;
+      }
+    }
+  } catch (err) {
+    console.warn('Could not load tab session:', err);
+  }
+
+  const initialUser = fallbackUser
+    ? structuredClone(fallbackUser)
+    : { name: 'Guest', email: '', role: 'tenant', isAuthenticated: false };
+  try {
+    sessionStorage.setItem(TAB_SESSION_KEY, JSON.stringify(initialUser));
+  } catch {
+    // Ignore storage errors
+  }
+  return initialUser;
+}
+
+function saveTabSession(user) {
+  try {
+    sessionStorage.setItem(TAB_SESSION_KEY, JSON.stringify(user));
+    if (user?.isAuthenticated) {
+      localStorage.setItem(LAST_SESSION_KEY, JSON.stringify(user));
+    } else {
+      localStorage.removeItem(LAST_SESSION_KEY);
+    }
+  } catch (err) {
+    console.warn('Could not save tab session:', err);
+  }
+}
 
 function loadInitialState() {
+  const defaultUserData = structuredClone(initialUserData);
+  const activeUser = loadTabSession(defaultUserData.currentUser);
+
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) return JSON.parse(saved);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      return {
+        ...parsed,
+        currentUser: activeUser
+      };
+    }
   } catch (err) {
     console.warn('Could not load saved state:', err);
   }
 
   return {
     properties: structuredClone(mockProperties),
-    ...structuredClone(initialUserData),
+    ...defaultUserData,
+    currentUser: activeUser,
     filters: {
       search: '',
       type: 'All',
@@ -34,16 +92,28 @@ class Store {
     this.state = loadInitialState();
     this.listeners = new Set();
 
-    // Auto-refresh open Tenant tabs when a Landlord posts or updates a listing
+    // Auto-refresh open Tenant tabs when a Landlord posts or updates a listing,
+    // without overwriting this tab's isolated currentUser session
     if (typeof window !== 'undefined') {
       window.addEventListener('storage', (e) => {
         if (e.key === STORAGE_KEY && e.newValue) {
           try {
-            this.state = JSON.parse(e.newValue);
+            const incoming = JSON.parse(e.newValue);
+            this.state = {
+              ...incoming,
+              currentUser: this.state.currentUser
+            };
             this.listeners.forEach((fn) => fn(this.state));
           } catch (err) {
             console.warn('Could not sync state across tabs:', err);
           }
+        }
+      });
+
+      window.addEventListener('leasebilis:session-expired', () => {
+        if (this.state.currentUser?.isAuthenticated) {
+          this.logout();
+          window.location.href = './login.html';
         }
       });
     }
@@ -63,7 +133,8 @@ class Store {
 
   persist() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+      const { currentUser, ...sharedState } = this.state;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(sharedState));
     } catch (err) {
       console.warn('Could not persist state:', err);
     }
@@ -175,6 +246,7 @@ class Store {
       role: role || this.state.currentUser.role || 'tenant',
       isAuthenticated: true
     };
+    saveTabSession(this.state.currentUser);
     this.notify();
   }
 
@@ -185,6 +257,7 @@ class Store {
       role: role || 'tenant',
       isAuthenticated: true
     };
+    saveTabSession(this.state.currentUser);
     this.notify();
   }
 
@@ -195,6 +268,7 @@ class Store {
       role: 'tenant',
       isAuthenticated: false
     };
+    saveTabSession(this.state.currentUser);
     this.notify();
   }
 
@@ -227,6 +301,7 @@ class Store {
   toggleRole() {
     this.state.currentUser.role =
       this.state.currentUser.role === 'tenant' ? 'landlord' : 'tenant';
+    saveTabSession(this.state.currentUser);
     this.notify();
     return this.state.currentUser.role;
   }

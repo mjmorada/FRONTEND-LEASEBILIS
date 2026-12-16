@@ -1,5 +1,6 @@
 import { store } from '../state/store.js';
 import { getBrandLogoSVG } from '../utils/illustrations.js';
+import { escapeHTML } from '../utils/formatters.js';
 import { showToast } from '../components/toast.js';
 import { apiRequest, authToken } from '../api/client.js';
 
@@ -27,15 +28,30 @@ function saveRoleForEmail(email, role) {
   }
 }
 
-function redirectByRole(role) {
-  if (role === 'admin') {
-    window.location.href = './admin.html';
-  } else if (role === 'landlord') {
-    window.location.href = './landlord.html';
-  } else {
-    window.location.href = './home.html';
-  }
+function getDashboardUrl(role) {
+  if (role === 'admin') return './admin.html';
+  if (role === 'landlord') return './landlord.html';
+  return './home.html';
 }
+
+function redirectByRole(role) {
+  window.location.href = getDashboardUrl(role);
+}
+
+const existingUser = store.getState().currentUser;
+const activeSessionBanner = existingUser?.isAuthenticated
+  ? `
+    <div class="card" style="background:var(--green-50); border-color:var(--green-700); padding:0.85rem 1rem; margin-bottom:1.25rem;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+        <div class="text-xs">
+          <span class="text-muted">Active session in this tab:</span><br />
+          <strong class="text-green">${escapeHTML(existingUser.name)} (${escapeHTML(existingUser.role)})</strong>
+        </div>
+        <a href="${getDashboardUrl(existingUser.role)}" class="btn btn-sm btn-primary">Continue →</a>
+      </div>
+    </div>
+  `
+  : '';
 
 root.innerHTML = `
   <section class="auth-brand-panel">
@@ -55,6 +71,7 @@ root.innerHTML = `
 
   <section class="auth-form-panel">
     <div class="auth-card">
+      ${activeSessionBanner}
       <h2 class="text-2xl" style="margin-bottom:0.25rem;">Sign In</h2>
       <p class="text-sm text-muted" style="margin-bottom:1.5rem;">Enter your LeaseBilis account credentials.</p>
 
