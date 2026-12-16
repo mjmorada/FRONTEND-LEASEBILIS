@@ -1,6 +1,7 @@
 import { mockProperties } from '../data/mockProperties.js';
 import { initialUserData } from '../data/mockUserData.js';
 import { apiRequest } from '../api/client.js';
+import { showToast } from '../components/toast.js';
 
 const STORAGE_KEY = 'leasebilis_mpa_state_v7';
 const TAB_SESSION_KEY = 'leasebilis_tab_session_v1';
@@ -21,6 +22,22 @@ function calculateLeaseEndDate(startDateStr, termMonths) {
   const mm = String(target.getMonth() + 1).padStart(2, '0');
   const dd = String(target.getDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
+}
+
+function deduplicatePendingApplications(applicationsList) {
+  const seen = new Set();
+  return (Array.isArray(applicationsList) ? applicationsList : []).filter((app) => {
+    const status = (app.status || 'Pending').trim().toLowerCase();
+    if (status !== 'pending' && status !== 'under review') return true;
+
+    const applicantKey = (app.applicantEmail || app.applicantName || '').trim().toLowerCase();
+    const propKey = String(app.propertyId || app.propertyTitle || '').trim().toLowerCase();
+    const compositeKey = `${applicantKey}|${propKey}|${status}`;
+
+    if (seen.has(compositeKey)) return false;
+    seen.add(compositeKey);
+    return true;
+  });
 }
 
 function reconcilePropertiesWithLeases(propertiesList, leasesList) {
@@ -119,15 +136,16 @@ function loadInitialState() {
         Array.isArray(parsed.properties) && parsed.properties.length > 0
           ? parsed.properties
           : baseState.properties;
+      const loadedApps = deduplicatePendingApplications(
+        Array.isArray(parsed.applications) ? parsed.applications : baseState.applications
+      );
 
       return {
         ...baseState,
         ...parsed,
         properties: reconcilePropertiesWithLeases(loadedProps, loadedLeases),
         leases: loadedLeases,
-        applications: Array.isArray(parsed.applications)
-          ? parsed.applications
-          : baseState.applications,
+        applications: loadedApps,
         payments: Array.isArray(parsed.payments) ? parsed.payments : baseState.payments,
         threads: Array.isArray(parsed.threads) ? parsed.threads : baseState.threads,
         favorites: Array.isArray(parsed.favorites) ? parsed.favorites : baseState.favorites,
@@ -154,7 +172,6 @@ class Store {
     this.state = loadInitialState();
     this.listeners = new Set();
 
-    // Auto-refresh open Tenant & Landlord tabs when listings, applications, or leases change
     if (typeof window !== 'undefined') {
       window.addEventListener('storage', (e) => {
         if (e.key === STORAGE_KEY && e.newValue) {
@@ -164,18 +181,28 @@ class Store {
             const nextProps = Array.isArray(incoming.properties)
               ? reconcilePropertiesWithLeases(incoming.properties, nextLeases)
               : this.state.properties;
+            const nextApps = Array.isArray(incoming.applications)
+              ? deduplicatePendingApplications(incoming.applications)
+              : this.state.applications;
 
             this.state = {
               ...this.state,
               ...incoming,
               properties: nextProps,
               leases: nextLeases,
+              applications: nextApps,
               currentUser: this.state.currentUser
             };
             this.listeners.forEach((fn) => fn(this.state));
           } catch (err) {
             console.warn('Could not sync state across tabs:', err);
           }
+        }
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          this.syncPropertiesFromBackend();
         }
       });
 
@@ -187,7 +214,6 @@ class Store {
       });
     }
 
-    // Pull any landlord properties saved on the Render backend
     this.syncPropertiesFromBackend();
   }
 
@@ -234,94 +260,214 @@ class Store {
     return !hasOccupyingLease;
   }
 
-  async syncPropertiesFromBackend() {
-    try {
-      const data = await apiRequest('/properties', { method: 'GET' });
-      const remoteList = Array.isArray(data)
-        ? data
-        : Array.isArray(data?.properties)
-        ? data.properties
-        : Array.isArray(data?.data)
-        ? data.data
-        : null;
+  getUserApplicationForProperty(propertyOrId) {
+    const { currentUser, applications = [], properties = [] } = this.state;
+    if (!currentUser?.isAuthenticated) return null;
 
-      if (!remoteList || remoteList.length === 0) return;
+    const prop =
+      typeof propertyOrId === 'object' && propertyOrId !== null
+        ? propertyOrId
+        : properties.find((p) => String(p.id) === String(propertyOrId));
 
-      const existingIds = new Set(this.state.properties.map((p) => String(p.id)));
-      const existingKeys = new Set(
-        this.state.properties.map(
-          (p) => `${(p.title || '').trim().toLowerCase()}|${(p.location || '').trim().toLowerCase()}`
-        )
-      );
+    if (!prop) return null;
 
-      const newFromBackend = remoteList
-        .filter((item) => {
-          const idMatch = item.id && existingIds.has(String(item.id));
-          const key = `${(item.title || '').trim().toLowerCase()}|${(item.location || '').trim().toLowerCase()}`;
-          return !idMatch && !existingKeys.has(key);
-        })
-        .map((item) => ({
-          id: item.id || `prop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          title: item.title || 'Untitled Property',
-          location: item.location || 'Naga City',
-          city: item.city || 'Naga City',
-          type: item.type || 'Apartment',
-          price: Number(item.price || 0),
-          bedrooms: Number(item.bedrooms || 1),
-          bathrooms: Number(item.bathrooms || 1),
-          areaSqm: Number(item.areaSqm || item.area_sqm || 24),
-          furnished: item.furnished || 'Semi-Furnished',
-          verified: item.verified !== undefined ? Boolean(item.verified) : true,
-          petFriendly: Boolean(item.petFriendly || item.pet_friendly),
-          available: item.available !== undefined ? Boolean(item.available) : true,
-          rating: Number(item.rating || 5.0),
-          minTermMonths: Number(item.minTermMonths || item.min_term_months || 6),
-          depositMonths: Number(item.depositMonths || 2),
-          advanceMonths: Number(item.advanceMonths || 1),
-          landlordName: item.landlordName || item.landlord_name || 'Verified Owner',
-          landlordEmail: (item.landlordEmail || item.landlord_email || '').trim(),
-          landlordResponse: item.landlordResponse || 'Replies within 1 hour',
-          variant: (item.type || 'apartment').toLowerCase(),
-          coords: item.coords || {
-            x: 50,
-            y: 50,
-            lat: Number(item.lat || 13.6240),
-            lng: Number(item.lng || 123.1850)
-          },
-          amenities: Array.isArray(item.amenities)
-            ? item.amenities
-            : ['24/7 Security', 'Fiber Ready', 'Digital Contract'],
-          description: item.description || ''
-        }));
+    const userEmail = (currentUser.email || '').trim().toLowerCase();
+    const userName = (currentUser.name || '').trim().toLowerCase();
+    const propTitle = (prop.title || '').trim().toLowerCase();
 
-      if (newFromBackend.length > 0) {
-        this.state.properties = reconcilePropertiesWithLeases(
-          [...newFromBackend, ...this.state.properties],
-          this.state.leases
+    return (
+      applications.find((app) => {
+        if (app.status === 'Declined') return false;
+
+        const matchesProperty =
+          String(app.propertyId) === String(prop.id) ||
+          (propTitle && (app.propertyTitle || '').trim().toLowerCase() === propTitle);
+
+        if (!matchesProperty) return false;
+
+        if (app.applicantEmail && userEmail) {
+          return app.applicantEmail.trim().toLowerCase() === userEmail;
+        }
+        if (app.applicantName && userName) {
+          return app.applicantName.trim().toLowerCase() === userName;
+        }
+        return false;
+      }) || null
+    );
+  }
+
+  async syncPropertiesFromBackend(attempt = 0) {
+    const endpoints = ['/properties', '/api/properties'];
+    let gotResponse = false;
+
+    for (const ep of endpoints) {
+      try {
+        const data = await apiRequest(ep, { method: 'GET' });
+        gotResponse = true;
+
+        const remoteList = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.properties)
+          ? data.properties
+          : Array.isArray(data?.data)
+          ? data.data
+          : null;
+
+        if (!remoteList) continue;
+        if (remoteList.length === 0) return;
+
+        const existingIds = new Set(this.state.properties.map((p) => String(p.id)));
+        const existingKeys = new Set(
+          this.state.properties.map(
+            (p) =>
+              `${(p.title || '').trim().toLowerCase()}|${(p.location || '').trim().toLowerCase()}`
+          )
         );
-        this.notify();
+
+        const newFromBackend = remoteList
+          .filter((item) => {
+            const idMatch = item.id && existingIds.has(String(item.id));
+            const key = `${(item.title || '').trim().toLowerCase()}|${(item.location || '').trim().toLowerCase()}`;
+            return !idMatch && !existingKeys.has(key);
+          })
+          .map((item) => {
+            const remotePhoto =
+              item.image || (Array.isArray(item.images) ? item.images[0] : '') || '';
+
+            return {
+              id: String(
+                item.id || `prop-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+              ),
+              title: item.title || 'Untitled Property',
+              location: item.location || 'Naga City',
+              city: item.city || 'Naga City',
+              type: item.type || 'Apartment',
+              price: Number(item.price || 0),
+              bedrooms: Number(item.bedrooms ?? 1),
+              bathrooms: Number(item.bathrooms ?? 1),
+              areaSqm: Number(item.areaSqm || item.area_sqm || 24),
+              furnished: item.furnished || 'Semi-Furnished',
+              verified: item.verified !== undefined ? Boolean(item.verified) : true,
+              petFriendly: Boolean(item.petFriendly ?? item.pet_friendly),
+              available: item.available !== undefined ? Boolean(item.available) : true,
+              status: item.available === false ? 'Leased' : item.status || 'Available',
+              rating: Number(item.rating || 5.0),
+              minTermMonths: Number(item.minTermMonths || item.min_term_months || 6),
+              depositMonths: Number(item.depositMonths || 2),
+              advanceMonths: Number(item.advanceMonths || 1),
+              landlordName: item.landlordName || item.landlord_name || 'Verified Owner',
+              landlordEmail: (item.landlordEmail || item.landlord_email || '').trim(),
+              landlordResponse: item.landlordResponse || 'Replies within 1 hour',
+              image: remotePhoto,
+              images: remotePhoto ? [remotePhoto] : [],
+              variant: (item.type || 'apartment').toLowerCase(),
+              coords: item.coords || {
+                x: 50,
+                y: 50,
+                lat: Number(item.lat || 13.6240),
+                lng: Number(item.lng || 123.1850)
+              },
+              amenities: Array.isArray(item.amenities)
+                ? item.amenities
+                : ['24/7 Security', 'Fiber Ready', 'Digital Contract'],
+              description: item.description || ''
+            };
+          });
+
+        if (newFromBackend.length > 0) {
+          this.state.properties = reconcilePropertiesWithLeases(
+            [...newFromBackend, ...this.state.properties],
+            this.state.leases
+          );
+          this.notify();
+        }
+        return;
+      } catch (err) {
+        console.warn(`[LeaseBilis] GET ${ep} failed:`, err.message);
       }
-    } catch {
-      // Backend /properties endpoint optional; keep localStorage listings working
+    }
+
+    if (!gotResponse && attempt < 2) {
+      const delayMs = (attempt + 1) * 4000;
+      setTimeout(() => this.syncPropertiesFromBackend(attempt + 1), delayMs);
     }
   }
 
   async syncListingToBackend(newProp) {
-    try {
-      const created = await apiRequest('/properties', {
-        method: 'POST',
-        body: newProp
-      });
-      const savedId = created?.id || created?.property?.id;
-      if (savedId && savedId !== newProp.id) {
-        this.state.properties = this.state.properties.map((p) =>
-          p.id === newProp.id ? { ...p, id: savedId } : p
-        );
-        this.notify();
+    const endpoints = ['/properties', '/api/properties'];
+    const rawPhoto = (newProp.image || '').trim();
+    const safeImageUrl =
+      rawPhoto && !rawPhoto.startsWith('data:') && rawPhoto.length < 2000 ? rawPhoto : undefined;
+
+    const payloads = [
+      {
+        title: newProp.title,
+        location: newProp.location,
+        city: newProp.city,
+        type: newProp.type,
+        price: newProp.price,
+        bedrooms: newProp.bedrooms,
+        bathrooms: newProp.bathrooms,
+        areaSqm: newProp.areaSqm,
+        furnished: newProp.furnished,
+        petFriendly: newProp.petFriendly,
+        minTermMonths: newProp.minTermMonths,
+        landlordName: newProp.landlordName,
+        landlordEmail: newProp.landlordEmail,
+        description: newProp.description,
+        ...(safeImageUrl ? { image: safeImageUrl } : {})
+      },
+      {
+        title: newProp.title,
+        location: newProp.location,
+        city: newProp.city,
+        type: newProp.type,
+        price: newProp.price,
+        bedrooms: newProp.bedrooms,
+        bathrooms: newProp.bathrooms,
+        area_sqm: newProp.areaSqm,
+        furnished: newProp.furnished,
+        pet_friendly: newProp.petFriendly,
+        min_term_months: newProp.minTermMonths,
+        landlord_name: newProp.landlordName,
+        landlord_email: newProp.landlordEmail,
+        description: newProp.description
+      },
+      {
+        title: newProp.title,
+        location: newProp.location,
+        type: newProp.type,
+        price: newProp.price,
+        bedrooms: newProp.bedrooms,
+        bathrooms: newProp.bathrooms,
+        description: newProp.description
       }
-    } catch {
-      // Saved locally in localStorage even if backend route is unavailable
+    ];
+
+    let lastError = '';
+    for (const ep of endpoints) {
+      for (const body of payloads) {
+        try {
+          const created = await apiRequest(ep, {
+            method: 'POST',
+            body
+          });
+          const savedId = created?.id || created?.property?.id || created?.data?.id;
+          if (savedId && String(savedId) !== String(newProp.id)) {
+            this.state.properties = this.state.properties.map((p) =>
+              p.id === newProp.id ? { ...p, id: String(savedId) } : p
+            );
+            this.notify();
+          }
+          return true;
+        } catch (err) {
+          lastError = err.message;
+        }
+      }
     }
+
+    console.warn('[LeaseBilis] Could not save property to Render backend:', lastError);
+    return false;
   }
 
   login({ name, email, role }) {
@@ -420,6 +566,12 @@ class Store {
     const property = this.state.properties.find((p) => p.id === propertyId);
     if (!property || !this.isPropertyAvailable(property)) return null;
 
+    // Prevent creating duplicate applications for the same tenant & property
+    const existingApp = this.getUserApplicationForProperty(property);
+    if (existingApp) {
+      return existingApp;
+    }
+
     const newApp = {
       id: `app-${Date.now().toString().slice(-4)}`,
       propertyId: property.id,
@@ -447,7 +599,6 @@ class Store {
       app.id === appId ? { ...app, status } : app
     );
 
-    // When Landlord accepts/approves, mark the property Not Available and generate the Active Lease
     if ((status === 'Approved' || status === 'Accepted') && targetApp) {
       this.state.properties = this.state.properties.map((p) =>
         p.id === targetApp.propertyId ||
@@ -607,6 +758,7 @@ class Store {
   }
 
   addListing(listingInput) {
+    const photoUrl = (listingInput.image || '').trim();
     const newProp = {
       id: `prop-${Date.now().toString().slice(-4)}`,
       title: listingInput.title,
@@ -629,6 +781,8 @@ class Store {
       landlordName: this.state.currentUser.name || 'Verified Owner',
       landlordEmail: (this.state.currentUser.email || '').trim(),
       landlordResponse: 'Replies within 1 hour',
+      image: photoUrl,
+      images: photoUrl ? [photoUrl] : [],
       variant: (listingInput.type || 'apartment').toLowerCase(),
       coords: listingInput.coords || {
         x: Math.floor(25 + Math.random() * 55),
