@@ -2,13 +2,14 @@ import { store } from '../state/store.js';
 import { formatPHP, escapeHTML } from '../utils/formatters.js';
 import { getPropertySVG } from '../utils/illustrations.js';
 import { openApplicationModal } from '../components/modal.js';
+import { showToast } from '../components/toast.js';
 import { mountPage } from './common.js';
 
 const params = new URLSearchParams(window.location.search);
 const requestedId = params.get('id');
 
 mountPage('explore', (container) => {
-  const { properties, favorites } = store.getState();
+  const { properties, favorites, currentUser } = store.getState();
   const property = properties.find((p) => p.id === requestedId) || properties[0];
 
   if (!property) {
@@ -29,6 +30,40 @@ mountPage('explore', (container) => {
   const moveInTotal = property.price * (property.advanceMonths + property.depositMonths);
   const photoSrc =
     property.image || (Array.isArray(property.images) ? property.images[0] : '');
+
+  const isAuthenticated = Boolean(currentUser?.isAuthenticated);
+  const role = currentUser?.role || 'tenant';
+  const userEmail = (currentUser?.email || '').trim().toLowerCase();
+  const isOwner =
+    isAuthenticated &&
+    property.landlordEmail &&
+    property.landlordEmail.trim().toLowerCase() === userEmail;
+
+  let actionButtonsHTML = '';
+  if (!isAuthenticated) {
+    actionButtonsHTML = `
+      <a href="./login.html" class="btn btn-primary btn-full">Sign In to Apply</a>
+      <a href="./register.html" class="btn btn-secondary btn-full">Create Tenant Account</a>
+    `;
+  } else if (role === 'admin') {
+    actionButtonsHTML = `
+      <a href="./admin.html" class="btn btn-primary btn-full">Manage in Admin Portal</a>
+    `;
+  } else if (isOwner || role === 'landlord') {
+    actionButtonsHTML = `
+      <a href="./landlord.html" class="btn btn-primary btn-full">Manage in Landlord Portal</a>
+      ${
+        !isOwner
+          ? `<button id="message-landlord-btn" type="button" class="btn btn-secondary btn-full">Message Property Owner</button>`
+          : ''
+      }
+    `;
+  } else {
+    actionButtonsHTML = `
+      <button id="apply-lease-btn" type="button" class="btn btn-primary btn-full">Apply for Lease</button>
+      <button id="message-landlord-btn" type="button" class="btn btn-secondary btn-full">Message Landlord</button>
+    `;
+  }
 
   container.innerHTML = `
     <section class="page-section">
@@ -51,7 +86,7 @@ mountPage('explore', (container) => {
                 <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:0.75rem; align-items:flex-start;">
                   <div>
                     <div style="display:flex; gap:0.45rem; margin-bottom:0.5rem;">
-                      ${property.verified ? '<span class="badge badge-green">✓ Verified Listing</span>' : ''}
+                      ${property.verified ? '<span class="badge badge-green">✓ Verified Listing</span>' : '<span class="badge badge-amber">Pending Verification</span>'}
                       <span class="badge badge-neutral">${escapeHTML(property.type)}</span>
                       <span class="badge badge-neutral">${escapeHTML(property.furnished)}</span>
                     </div>
@@ -76,7 +111,7 @@ mountPage('explore', (container) => {
 
                 <h3 class="text-base" style="margin-bottom:0.65rem;">Amenities & Features</h3>
                 <div style="display:flex; flex-wrap:wrap; gap:0.5rem;">
-                  ${property.amenities
+                  ${(property.amenities || [])
                     .map((a) => `<span class="badge badge-green">${escapeHTML(a)}</span>`)
                     .join('')}
                 </div>
@@ -107,8 +142,7 @@ mountPage('explore', (container) => {
               </div>
 
               <div style="display:flex; flex-direction:column; gap:0.6rem;">
-                <button id="apply-lease-btn" type="button" class="btn btn-primary btn-full">Apply for Lease</button>
-                <button id="message-landlord-btn" type="button" class="btn btn-secondary btn-full">Message Landlord</button>
+                ${actionButtonsHTML}
               </div>
             </div>
 
@@ -123,12 +157,28 @@ mountPage('explore', (container) => {
     </section>
   `;
 
-  container.querySelector('#apply-lease-btn').addEventListener('click', () => {
-    openApplicationModal(property);
-  });
+  const applyBtn = container.querySelector('#apply-lease-btn');
+  if (applyBtn) {
+    applyBtn.addEventListener('click', () => {
+      if (!currentUser?.isAuthenticated) {
+        showToast('Please sign in as a Tenant to apply.', 'error');
+        window.location.href = './login.html';
+        return;
+      }
+      openApplicationModal(property);
+    });
+  }
 
-  container.querySelector('#message-landlord-btn').addEventListener('click', () => {
-    const threadId = store.startOrOpenThread(property);
-    window.location.href = `./messages.html?thread=${encodeURIComponent(threadId)}`;
-  });
+  const msgBtn = container.querySelector('#message-landlord-btn');
+  if (msgBtn) {
+    msgBtn.addEventListener('click', () => {
+      if (!currentUser?.isAuthenticated) {
+        showToast('Please sign in to message the landlord.', 'error');
+        window.location.href = './login.html';
+        return;
+      }
+      const threadId = store.startOrOpenThread(property);
+      window.location.href = `./messages.html?thread=${encodeURIComponent(threadId)}`;
+    });
+  }
 });

@@ -7,10 +7,21 @@ export function renderNavbar(activePage) {
   if (!root) return;
 
   const { currentUser, threads } = store.getState();
-  const unreadCount = threads.reduce((acc, t) => acc + (t.unread || 0), 0);
-
   const isAuthenticated = Boolean(currentUser?.isAuthenticated);
   const role = currentUser?.role || 'tenant';
+  const userEmail = (currentUser?.email || '').trim().toLowerCase();
+
+  const visibleThreads = (threads || []).filter((t) => {
+    if (!isAuthenticated) return false;
+    if (role === 'admin') return true;
+    if (userEmail === 'demo@leasebilis.ph') return t.tenantEmail === 'demo@leasebilis.ph';
+    return (
+      (t.tenantEmail && t.tenantEmail.toLowerCase() === userEmail) ||
+      (t.landlordEmail && t.landlordEmail.toLowerCase() === userEmail)
+    );
+  });
+
+  const unreadCount = visibleThreads.reduce((acc, t) => acc + (t.unread || 0), 0);
 
   const navItems = [];
 

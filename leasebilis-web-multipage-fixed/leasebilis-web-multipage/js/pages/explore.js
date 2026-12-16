@@ -13,6 +13,10 @@ if (params.has('search') || params.has('type') || params.has('maxPrice')) {
 }
 
 mountPage('explore', (container) => {
+  const activeElementId = document.activeElement?.id;
+  const cursorPos =
+    activeElementId === 'filter-search' ? document.activeElement.selectionStart : null;
+
   const { filters, favorites } = store.getState();
   const listings = store.getFilteredProperties();
 
@@ -22,7 +26,7 @@ mountPage('explore', (container) => {
         <div class="page-header">
           <div>
             <h1 class="text-2xl">Explore Rental Properties</h1>
-            <p class="text-sm text-muted">Showing <strong>${listings.length}</strong> available properties</p>
+            <p class="text-sm text-muted">Showing <strong>${listings.length}</strong> available properties in Naga City</p>
           </div>
           <div style="display:flex; gap:0.6rem; align-items:center;">
             <select id="sort-select" class="form-control" style="width:auto;">
@@ -44,13 +48,13 @@ mountPage('explore', (container) => {
 
             <div class="form-group">
               <label class="form-label" for="filter-search">Keyword / Location</label>
-              <input id="filter-search" class="form-control" type="text" value="${escapeHTML(filters.search)}" placeholder="Francia, Libuton, Magsaysay..." />
+              <input id="filter-search" class="form-control" type="text" value="${escapeHTML(filters.search)}" placeholder="Francia, Liboton, Magsaysay..." />
             </div>
 
             <div class="form-group">
               <label class="form-label" for="filter-type">Property Type</label>
               <select id="filter-type" class="form-control">
-                ${['All', 'Condo', 'Studio', 'Apartment', 'Boardinghouse']
+                ${['All', 'Apartment', 'Condo', 'Studio', 'Townhouse', 'Boardinghouse']
                   .map((t) => `<option value="${t}" ${filters.type === t ? 'selected' : ''}>${t}</option>`)
                   .join('')}
               </select>
@@ -92,7 +96,15 @@ mountPage('explore', (container) => {
     </section>
   `;
 
-  container.querySelector('#filter-search').addEventListener('input', (e) => {
+  const searchInput = container.querySelector('#filter-search');
+  if (activeElementId === 'filter-search' && searchInput) {
+    searchInput.focus();
+    if (cursorPos !== null) {
+      searchInput.setSelectionRange(cursorPos, cursorPos);
+    }
+  }
+
+  searchInput.addEventListener('input', (e) => {
     store.setFilter({ search: e.target.value });
   });
   container.querySelector('#filter-type').addEventListener('change', (e) => {
