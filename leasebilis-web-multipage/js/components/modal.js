@@ -124,7 +124,7 @@ export function openPaymentModal(payment) {
     <div class="modal-header">
       <div>
         <h3 class="text-lg">Pay Rent Bill</h3>
-        <p class="text-xs text-muted">${escapeHTML(payment.period)} • ${escapeHTML(payment.propertyTitle)}</p>
+        <p class="text-xs text-muted">${escapeHTML(payment.period || payment.description || 'Monthly Rent')} • ${escapeHTML(payment.propertyTitle)}</p>
       </div>
       <button type="button" class="btn btn-sm btn-outline" data-close-modal>✕</button>
     </div>
@@ -142,13 +142,28 @@ export function openPaymentModal(payment) {
           <option value="Maya">Maya Wallet</option>
           <option value="BPI Online">BPI Online Banking</option>
           <option value="Credit / Debit Card">Credit / Debit Card</option>
+          <option value="In Cash">In Cash (Direct Payment to Landlord)</option>
         </select>
+      </div>
+
+      <div
+        id="cash-payment-note"
+        style="display:none; padding:0.75rem 0.9rem; background:var(--green-50, #f0fdf4); border:1px solid var(--border-subtle); border-radius:var(--radius-md); font-size:0.8rem; color:var(--text-secondary); margin-bottom:1rem;"
+      >
+        <strong>In-Cash Settlement:</strong> Confirming this payment logs an <strong>In Cash</strong> receipt on both your account and the Landlord Portal.
       </div>
 
       <button type="submit" class="btn btn-primary btn-full">Confirm Payment</button>
     </form>
     `,
     (backdrop) => {
+      const methodSelect = backdrop.querySelector('#pay-method');
+      const cashNote = backdrop.querySelector('#cash-payment-note');
+
+      methodSelect.addEventListener('change', () => {
+        cashNote.style.display = methodSelect.value === 'In Cash' ? 'block' : 'none';
+      });
+
       backdrop.querySelector('#rent-payment-form').addEventListener('submit', (e) => {
         e.preventDefault();
         const method = new FormData(e.target).get('method');

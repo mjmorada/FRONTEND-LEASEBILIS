@@ -72,7 +72,7 @@ function openDeactivateLeaseModal(lease, onConfirm) {
   };
 }
 
-function openLeaseAgreementModal(lease) {
+function openLeaseAgreementModal(lease, linkedPayment = null) {
   const modalRoot = document.getElementById('modal-root');
   if (!modalRoot || !lease) return;
 
@@ -137,6 +137,21 @@ function openLeaseAgreementModal(lease) {
               <strong class="text-green">${formatPHP(monthlyRent)}</strong>
             </div>
           </div>
+
+          ${
+            linkedPayment
+              ? `
+            <div style="margin-top:0.75rem; padding-top:0.75rem; border-top:1px solid var(--border-subtle); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+              <span class="text-xs text-muted">Rent Payment Status:</span>
+              ${
+                linkedPayment.status === 'Paid'
+                  ? `<span class="badge badge-green">✓ Paid via ${escapeHTML(linkedPayment.method || 'Online')}</span>`
+                  : `<span class="badge badge-amber">Due (${formatPHP(linkedPayment.amount)})</span>`
+              }
+            </div>
+          `
+              : ''
+          }
         </div>
 
         <div class="text-xs text-secondary" style="line-height:1.6; margin-bottom:1.25rem;">
@@ -180,7 +195,13 @@ function openLeaseAgreementModal(lease) {
 }
 
 mountPage('landlord', (container) => {
-  const { currentUser, properties = [], applications = [], leases = [] } = store.getState();
+  const {
+    currentUser,
+    properties = [],
+    applications = [],
+    leases = [],
+    payments = []
+  } = store.getState();
 
   if (!currentUser?.isAuthenticated || (currentUser.role !== 'landlord' && currentUser.role !== 'admin')) {
     container.innerHTML = `
@@ -245,12 +266,12 @@ mountPage('landlord', (container) => {
     return false;
   });
 
-  const myPropertyIds = new Set(myProperties.map((p) => p.id));
+  const myPropertyIds = new Set(myProperties.map((p) => String(p.id)));
   const myPropertyTitles = new Set(myProperties.map((p) => (p.title || '').trim().toLowerCase()));
 
   const myApplications = applications.filter(
     (app) =>
-      myPropertyIds.has(app.propertyId) ||
+      myPropertyIds.has(String(app.propertyId)) ||
       myPropertyTitles.has((app.propertyTitle || '').trim().toLowerCase())
   );
 
@@ -259,10 +280,41 @@ mountPage('landlord', (container) => {
       return l.landlordEmail.trim().toLowerCase() === ownerEmail;
     }
     return (
-      myPropertyIds.has(l.propertyId) ||
+      myPropertyIds.has(String(l.propertyId)) ||
       myPropertyTitles.has((l.propertyTitle || '').trim().toLowerCase())
     );
   });
+
+  const myLeaseIds = new Set(myLeases.map((l) => String(l.id)));
+
+  const myPayments = payments.filter((pay) => {
+    if (pay.landlordEmail && ownerEmail) {
+      return pay.landlordEmail.trim().toLowerCase() === ownerEmail;
+    }
+    if (pay.leaseId && myLeaseIds.has(String(pay.leaseId))) {
+      return true;
+    }
+    return (
+      myPropertyIds.has(String(pay.propertyId)) ||
+      myPropertyTitles.has((pay.propertyTitle || '').trim().toLowerCase())
+    );
+  });
+
+  const findPaymentForLease = (lease) => {
+    const byLease = myPayments.find((p) => String(p.leaseId) === String(lease.id));
+    if (byLease) return byLease;
+
+    const leaseTenant = (lease.tenantEmail || lease.tenantName || '').trim().toLowerCase();
+    const leaseTitle = (lease.propertyTitle || '').trim().toLowerCase();
+
+    const matching = myPayments.filter((p) => {
+      const payTenant = (p.tenantEmail || p.tenantName || '').trim().toLowerCase();
+      const payTitle = (p.propertyTitle || '').trim().toLowerCase();
+      return payTitle === leaseTitle && (!leaseTenant || !payTenant || payTenant === leaseTenant);
+    });
+
+    return matching.find((p) => p.status === 'Paid') || matching[0] || null;
+  };
 
   const pendingCount = myApplications.filter((a) =>
     ['Pending', 'Under Review'].includes(a.status)
@@ -392,6 +444,7 @@ mountPage('landlord', (container) => {
                   <th>Property</th>
                   <th>Lease Period</th>
                   <th>Monthly Rent</th>
+                  <th>Rent Payment</th>
                   <th>Status</th>
                   <th>Actions</th>
                 </tr>
@@ -401,15 +454,15 @@ mountPage('landlord', (container) => {
                   myLeases.length === 0
                     ? `
                   <tr>
-                    <td colspan="7" style="text-align:center; padding:1.5rem; color:var(--text-muted);">
+                    <td colspan="8" style="text-align:center; padding:1.5rem; color:var(--text-muted);">
                       No active leases yet. Approve a tenant application above to generate an active lease agreement.
                     </td>
                   </tr>
                 `
                     : myLeases
                         .map((lease) => {
-                          const canDeactivate =
-                            (lease.status || 'Active') !== 'Terminated';
+                          const canDeactivate = (lease.status || 'Active') !== 'Terminated';
+                          const linkedPay = findPaymentForLease(lease);
 
                           return `
                   <tr>
@@ -421,6 +474,13 @@ mountPage('landlord', (container) => {
                     <td>${escapeHTML(lease.propertyTitle)}</td>
                     <td>${escapeHTML(lease.startDate || '—')} → ${escapeHTML(lease.endDate || '—')} (${lease.termMonths || 12} mos)</td>
                     <td><strong>${formatPHP(lease.monthlyRent)}</strong></td>
+                    <td>
+                      ${
+                        linkedPay?.status === 'Paid'
+                          ? `<span class="badge badge-green">Paid • ${escapeHTML(linkedPay.method || 'Online')}</span>`
+                          : `<span class="badge badge-amber">Due</span>`
+                      }
+                    </td>
                     <td>
                       ${renderLeaseStatusBadge(lease.status || 'Active')}
                       ${
@@ -438,6 +498,67 @@ mountPage('landlord', (container) => {
                             : ''
                         }
                       </div>
+                    </td>
+                  </tr>
+                `;
+                        })
+                        .join('')
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:1.5rem;">
+          <div class="card-body" style="padding-bottom:0.5rem;">
+            <h2 class="text-lg">Rent Payments & Payment Methods</h2>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Tenant</th>
+                  <th>Property</th>
+                  <th>Billing Period</th>
+                  <th>Due Date</th>
+                  <th>Amount</th>
+                  <th>Payment Method</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${
+                  myPayments.length === 0
+                    ? `
+                  <tr>
+                    <td colspan="7" style="text-align:center; padding:1.5rem; color:var(--text-muted);">
+                      No rent invoices yet. Invoices appear automatically once a lease is approved.
+                    </td>
+                  </tr>
+                `
+                    : myPayments
+                        .map((pay) => {
+                          const isPaid = pay.status === 'Paid';
+                          return `
+                  <tr>
+                    <td>
+                      <strong>${escapeHTML(pay.tenantName || 'Tenant')}</strong>
+                      ${pay.tenantEmail ? `<div class="text-xs text-muted">${escapeHTML(pay.tenantEmail)}</div>` : ''}
+                    </td>
+                    <td>${escapeHTML(pay.propertyTitle)}</td>
+                    <td>${escapeHTML(pay.period || pay.description || 'Monthly Rent')}</td>
+                    <td>${escapeHTML(pay.dueDate || '—')}</td>
+                    <td><strong>${formatPHP(pay.amount)}</strong></td>
+                    <td>
+                      ${
+                        isPaid && pay.method
+                          ? `<span class="badge badge-green">${escapeHTML(pay.method)}</span>`
+                          : `<span class="text-xs text-muted">—</span>`
+                      }
+                    </td>
+                    <td>
+                      <span class="badge ${getStatusBadgeClass(pay.status)}">${escapeHTML(pay.status)}</span>
+                      ${isPaid && pay.paidAt ? `<div class="text-xs text-muted" style="margin-top:0.15rem;">Paid ${escapeHTML(pay.paidAt)}</div>` : ''}
                     </td>
                   </tr>
                 `;
@@ -529,7 +650,10 @@ mountPage('landlord', (container) => {
   container.querySelectorAll('[data-view-lease]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const targetLease = myLeases.find((l) => l.id === btn.dataset.viewLease);
-      if (targetLease) openLeaseAgreementModal(targetLease);
+      if (targetLease) {
+        const linkedPay = findPaymentForLease(targetLease);
+        openLeaseAgreementModal(targetLease, linkedPay);
+      }
     });
   });
 

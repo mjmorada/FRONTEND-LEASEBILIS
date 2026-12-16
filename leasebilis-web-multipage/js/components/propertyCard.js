@@ -1,3 +1,4 @@
+import { store } from '../state/store.js';
 import { formatPHP, escapeHTML } from '../utils/formatters.js';
 import { getPropertySVG } from '../utils/illustrations.js';
 
@@ -5,15 +6,25 @@ export function renderPropertyCard(property, isFavorite = false) {
   const photoSrc =
     property.image || (Array.isArray(property.images) ? property.images[0] : '');
 
+  const isAvailable =
+    typeof store?.isPropertyAvailable === 'function'
+      ? store.isPropertyAvailable(property)
+      : property.available !== false && property.status !== 'Leased';
+
   return `
     <article class="card property-card" data-property-id="${property.id}">
-      <div class="property-thumb">
+      <div class="property-thumb" style="${isAvailable ? '' : 'opacity:0.82;'}">
         ${
           photoSrc
             ? `<img src="${escapeHTML(photoSrc)}" alt="${escapeHTML(property.title)}" style="width:100%; height:100%; object-fit:cover; display:block;" />`
             : getPropertySVG(property.variant)
         }
         <div class="property-thumb-badges">
+          ${
+            !isAvailable
+              ? '<span class="badge" style="background:#fee2e2; color:#991b1b; font-weight:600;">Not Available</span>'
+              : ''
+          }
           ${property.verified ? '<span class="badge badge-green">✓ Verified</span>' : ''}
           <span class="badge badge-neutral">${escapeHTML(property.type)}</span>
         </div>
@@ -48,10 +59,14 @@ export function renderPropertyCard(property, isFavorite = false) {
 
         <div class="property-card-footer">
           <div>
-            <span class="text-lg font-bold text-green">${formatPHP(property.price)}</span>
+            <span class="text-lg font-bold ${isAvailable ? 'text-green' : 'text-muted'}">${formatPHP(property.price)}</span>
             <span class="text-xs text-muted">/mo</span>
           </div>
-          <a href="./property.html?id=${encodeURIComponent(property.id)}" class="btn btn-sm btn-primary">View Unit</a>
+          ${
+            isAvailable
+              ? `<a href="./property.html?id=${encodeURIComponent(property.id)}" class="btn btn-sm btn-primary">View Unit</a>`
+              : `<a href="./property.html?id=${encodeURIComponent(property.id)}" class="btn btn-sm btn-outline" style="color:#991b1b; border-color:#fecaca; background:#fef2f2;">Not Available</a>`
+          }
         </div>
       </div>
     </article>

@@ -1,7 +1,6 @@
 import { mockProperties } from '../data/mockProperties.js';
 import { initialUserData } from '../data/mockUserData.js';
 import { apiRequest } from '../api/client.js';
-import { showToast } from '../components/toast.js';
 
 const STORAGE_KEY = 'leasebilis_mpa_state_v7';
 const TAB_SESSION_KEY = 'leasebilis_tab_session_v1';
@@ -24,18 +23,44 @@ function calculateLeaseEndDate(startDateStr, termMonths) {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-function deduplicatePendingApplications(applicationsList) {
+function deduplicateApplications(applicationsList) {
   const seen = new Set();
   return (Array.isArray(applicationsList) ? applicationsList : []).filter((app) => {
-    const status = (app.status || 'Pending').trim().toLowerCase();
-    if (status !== 'pending' && status !== 'under review') return true;
-
     const applicantKey = (app.applicantEmail || app.applicantName || '').trim().toLowerCase();
     const propKey = String(app.propertyId || app.propertyTitle || '').trim().toLowerCase();
-    const compositeKey = `${applicantKey}|${propKey}|${status}`;
+    const compositeKey = `${applicantKey}|${propKey}`;
 
+    if (!applicantKey || !propKey) return true;
     if (seen.has(compositeKey)) return false;
     seen.add(compositeKey);
+    return true;
+  });
+}
+
+function deduplicatePayments(paymentsList) {
+  const list = Array.isArray(paymentsList) ? paymentsList : [];
+  const paidKeys = new Set();
+
+  list.forEach((p) => {
+    if (p.status === 'Paid') {
+      const tenantKey = (p.tenantEmail || p.tenantName || '').trim().toLowerCase();
+      const propKey = String(p.propertyId || p.propertyTitle || '').trim().toLowerCase();
+      const periodKey = (p.period || p.dueDate || '').trim().toLowerCase();
+      paidKeys.add(`${tenantKey}|${propKey}|${periodKey}`);
+    }
+  });
+
+  const seenDue = new Set();
+  return list.filter((p) => {
+    if (p.status === 'Paid') return true;
+    const tenantKey = (p.tenantEmail || p.tenantName || '').trim().toLowerCase();
+    const propKey = String(p.propertyId || p.propertyTitle || '').trim().toLowerCase();
+    const periodKey = (p.period || p.dueDate || '').trim().toLowerCase();
+    const compositeKey = `${tenantKey}|${propKey}|${periodKey}`;
+
+    if (paidKeys.has(compositeKey)) return false;
+    if (seenDue.has(compositeKey)) return false;
+    seenDue.add(compositeKey);
     return true;
   });
 }
@@ -136,8 +161,11 @@ function loadInitialState() {
         Array.isArray(parsed.properties) && parsed.properties.length > 0
           ? parsed.properties
           : baseState.properties;
-      const loadedApps = deduplicatePendingApplications(
+      const loadedApps = deduplicateApplications(
         Array.isArray(parsed.applications) ? parsed.applications : baseState.applications
+      );
+      const loadedPayments = deduplicatePayments(
+        Array.isArray(parsed.payments) ? parsed.payments : baseState.payments
       );
 
       return {
@@ -146,7 +174,7 @@ function loadInitialState() {
         properties: reconcilePropertiesWithLeases(loadedProps, loadedLeases),
         leases: loadedLeases,
         applications: loadedApps,
-        payments: Array.isArray(parsed.payments) ? parsed.payments : baseState.payments,
+        payments: loadedPayments,
         threads: Array.isArray(parsed.threads) ? parsed.threads : baseState.threads,
         favorites: Array.isArray(parsed.favorites) ? parsed.favorites : baseState.favorites,
         filters: {
@@ -182,8 +210,11 @@ class Store {
               ? reconcilePropertiesWithLeases(incoming.properties, nextLeases)
               : this.state.properties;
             const nextApps = Array.isArray(incoming.applications)
-              ? deduplicatePendingApplications(incoming.applications)
+              ? deduplicateApplications(incoming.applications)
               : this.state.applications;
+            const nextPayments = Array.isArray(incoming.payments)
+              ? deduplicatePayments(incoming.payments)
+              : this.state.payments;
 
             this.state = {
               ...this.state,
@@ -191,6 +222,7 @@ class Store {
               properties: nextProps,
               leases: nextLeases,
               applications: nextApps,
+              payments: nextPayments,
               currentUser: this.state.currentUser
             };
             this.listeners.forEach((fn) => fn(this.state));
@@ -277,8 +309,6 @@ class Store {
 
     return (
       applications.find((app) => {
-        if (app.status === 'Declined') return false;
-
         const matchesProperty =
           String(app.propertyId) === String(prop.id) ||
           (propTitle && (app.propertyTitle || '').trim().toLowerCase() === propTitle);
@@ -444,7 +474,6 @@ class Store {
       }
     ];
 
-    let lastError = '';
     for (const ep of endpoints) {
       for (const body of payloads) {
         try {
@@ -460,13 +489,12 @@ class Store {
             this.notify();
           }
           return true;
-        } catch (err) {
-          lastError = err.message;
+        } catch {
+          // Try next endpoint/payload shape
         }
       }
     }
 
-    console.warn('[LeaseBilis] Could not save property to Render backend:', lastError);
     return false;
   }
 
@@ -566,17 +594,27 @@ class Store {
     const property = this.state.properties.find((p) => p.id === propertyId);
     if (!property || !this.isPropertyAvailable(property)) return null;
 
-    // Prevent creating duplicate applications for the same tenant & property
     const existingApp = this.getUserApplicationForProperty(property);
-    if (existingApp) {
+    if (existingApp && existingApp.status !== 'Declined') {
       return existingApp;
     }
+
+    const userEmail = (this.state.currentUser.email || '').trim().toLowerCase();
+    const userName = (this.state.currentUser.name || 'Tenant Applicant').trim();
+
+    this.state.applications = this.state.applications.filter((app) => {
+      const sameProp = String(app.propertyId) === String(property.id);
+      const sameUser = userEmail
+        ? (app.applicantEmail || '').trim().toLowerCase() === userEmail
+        : (app.applicantName || '').trim().toLowerCase() === userName.toLowerCase();
+      return !(sameProp && sameUser);
+    });
 
     const newApp = {
       id: `app-${Date.now().toString().slice(-4)}`,
       propertyId: property.id,
       propertyTitle: property.title,
-      applicantName: this.state.currentUser.name || 'Tenant Applicant',
+      applicantName: userName,
       applicantEmail: (this.state.currentUser.email || '').trim(),
       landlordName: property.landlordName || 'Verified Owner',
       landlordEmail: (property.landlordEmail || '').trim(),
@@ -594,12 +632,59 @@ class Store {
 
   updateApplicationStatus(appId, status) {
     const targetApp = this.state.applications.find((app) => app.id === appId);
+    if (!targetApp) return;
 
-    this.state.applications = this.state.applications.map((app) =>
-      app.id === appId ? { ...app, status } : app
-    );
+    const targetApplicantKey = (
+      targetApp.applicantEmail ||
+      targetApp.applicantName ||
+      ''
+    )
+      .trim()
+      .toLowerCase();
+    const targetPropKey = String(
+      targetApp.propertyId || targetApp.propertyTitle || ''
+    )
+      .trim()
+      .toLowerCase();
 
-    if ((status === 'Approved' || status === 'Accepted') && targetApp) {
+    this.state.applications = this.state.applications.map((app) => {
+      if (app.id === appId) return { ...app, status };
+      const appUser = (app.applicantEmail || app.applicantName || '').trim().toLowerCase();
+      const appProp = String(app.propertyId || app.propertyTitle || '').trim().toLowerCase();
+      if (targetApplicantKey && targetPropKey && appUser === targetApplicantKey && appProp === targetPropKey) {
+        return { ...app, status };
+      }
+      return app;
+    });
+
+    if (status === 'Declined') {
+      const today = new Date().toISOString().slice(0, 10);
+      this.state.leases = this.state.leases.map((lease) => {
+        const leaseUser = (lease.tenantEmail || lease.tenantName || '').trim().toLowerCase();
+        const leaseProp = String(lease.propertyId || lease.propertyTitle || '').trim().toLowerCase();
+        if (
+          lease.applicationId === appId ||
+          (targetApplicantKey && targetPropKey && leaseUser === targetApplicantKey && leaseProp === targetPropKey)
+        ) {
+          return {
+            ...lease,
+            status: 'Terminated',
+            endedAt: today,
+            terminationReason: 'Application Declined by Landlord'
+          };
+        }
+        return lease;
+      });
+
+      this.state.properties = reconcilePropertiesWithLeases(
+        this.state.properties,
+        this.state.leases
+      );
+      this.notify();
+      return;
+    }
+
+    if (status === 'Approved' || status === 'Accepted') {
       this.state.properties = this.state.properties.map((p) =>
         p.id === targetApp.propertyId ||
         (p.title || '').trim().toLowerCase() === (targetApp.propertyTitle || '').trim().toLowerCase()
@@ -607,7 +692,9 @@ class Store {
           : p
       );
 
-      const alreadyExists = this.state.leases.some((l) => l.applicationId === targetApp.id);
+      const alreadyExists = this.state.leases.some(
+        (l) => l.applicationId === targetApp.id && isLeaseOccupyingUnit(l)
+      );
 
       if (!alreadyExists) {
         const property = this.state.properties.find((p) => p.id === targetApp.propertyId);
@@ -667,7 +754,7 @@ class Store {
           method: ''
         };
 
-        this.state.payments = [initialBill, ...this.state.payments];
+        this.state.payments = deduplicatePayments([initialBill, ...this.state.payments]);
       }
     }
 
@@ -751,8 +838,11 @@ class Store {
   }
 
   payBill(paymentId, method) {
+    const today = new Date().toISOString().slice(0, 10);
     this.state.payments = this.state.payments.map((pay) =>
-      pay.id === paymentId ? { ...pay, status: 'Paid', method } : pay
+      pay.id === paymentId
+        ? { ...pay, status: 'Paid', method: method || 'Online Payment', paidAt: today }
+        : pay
     );
     this.notify();
   }

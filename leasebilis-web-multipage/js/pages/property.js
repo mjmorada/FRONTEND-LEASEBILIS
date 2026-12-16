@@ -40,6 +40,64 @@ mountPage('explore', (container) => {
       ? store.getUserApplicationForProperty(property)
       : null;
 
+  const appStatus = existingApplication?.status || '';
+  const isApproved = appStatus === 'Approved' || appStatus === 'Accepted';
+  const isDeclined = appStatus === 'Declined';
+  const isPending = Boolean(existingApplication) && !isApproved && !isDeclined;
+
+  let topStatusBadge = '';
+  if (isApproved) {
+    topStatusBadge = '<span class="badge badge-green">✓ Application Approved</span>';
+  } else if (isDeclined) {
+    topStatusBadge =
+      '<span class="badge" style="background:#fee2e2; color:#991b1b; font-weight:600;">✕ Application Declined</span>';
+  } else if (isPending) {
+    topStatusBadge = '<span class="badge badge-amber">⏳ Application Pending</span>';
+  } else if (!isAvailable) {
+    topStatusBadge =
+      '<span class="badge" style="background:#fee2e2; color:#991b1b; font-weight:600;">Not Available</span>';
+  }
+
+  let sidebarStatusBanner = '';
+  if (isApproved) {
+    sidebarStatusBanner = `
+      <div style="padding:0.75rem 0.9rem; background:var(--green-50, #f0fdf4); border:1px solid var(--green-700, #15803d); border-radius:var(--radius-md); color:var(--green-800, #166534); font-size:0.82rem; margin-bottom:1rem;">
+        <strong>Application Approved:</strong> The landlord accepted your application${existingApplication.submittedAt ? ` (submitted ${escapeHTML(existingApplication.submittedAt)})` : ''}. Your lease agreement is now active.
+      </div>
+    `;
+  } else if (isDeclined) {
+    sidebarStatusBanner = `
+      <div style="padding:0.75rem 0.9rem; background:#fef2f2; border:1px solid #fecaca; border-radius:var(--radius-md); color:#991b1b; font-size:0.82rem; margin-bottom:1rem;">
+        <strong>Application Declined:</strong> The landlord declined your lease application for this unit.
+      </div>
+    `;
+  } else if (isPending) {
+    sidebarStatusBanner = `
+      <div style="padding:0.75rem 0.9rem; background:#fffbeb; border:1px solid #fde68a; border-radius:var(--radius-md); color:#92400e; font-size:0.82rem; margin-bottom:1rem;">
+        <strong>Application Pending Review:</strong> Submitted on ${escapeHTML(existingApplication.submittedAt || 'Today')}. Waiting for the landlord to accept or decline.
+      </div>
+    `;
+  } else if (!isAvailable) {
+    sidebarStatusBanner = `
+      <div style="padding:0.75rem 0.9rem; background:#fef2f2; border:1px solid #fecaca; border-radius:var(--radius-md); color:#991b1b; font-size:0.82rem; margin-bottom:1rem;">
+        <strong>Not Available:</strong> This unit currently has an active lease agreement and is not accepting new applications.
+      </div>
+    `;
+  }
+
+  let primaryActionHTML = '';
+  if (isApproved) {
+    primaryActionHTML = `<a href="./leases.html" class="btn btn-primary btn-full">✓ Approved — View Active Lease →</a>`;
+  } else if (isDeclined) {
+    primaryActionHTML = `<button type="button" class="btn btn-outline btn-full" disabled style="color:#991b1b; border-color:#fecaca; background:#fef2f2; cursor:not-allowed; font-weight:600; opacity:0.9;">✕ Application Declined</button>`;
+  } else if (isPending) {
+    primaryActionHTML = `<button type="button" class="btn btn-outline btn-full" disabled style="color:#92400e; border-color:#fde68a; background:#fffbeb; cursor:not-allowed; font-weight:600; opacity:0.9;">⏳ Pending Landlord Decision</button>`;
+  } else if (!isAvailable) {
+    primaryActionHTML = `<button type="button" class="btn btn-outline btn-full" disabled style="color:#991b1b; border-color:#fecaca; background:#fef2f2; cursor:not-allowed; opacity:0.85;">Not Available (Leased)</button>`;
+  } else {
+    primaryActionHTML = `<button id="apply-lease-btn" type="button" class="btn btn-primary btn-full">Apply for Lease</button>`;
+  }
+
   container.innerHTML = `
     <section class="page-section">
       <div class="container">
@@ -50,7 +108,7 @@ mountPage('explore', (container) => {
         <div class="detail-layout">
           <div style="display:flex; flex-direction:column; gap:1.25rem;">
             <div class="card">
-              <div style="height:310px; background:var(--green-50); overflow:hidden; ${isAvailable ? '' : 'opacity:0.85;'}">
+              <div style="height:310px; background:var(--green-50); overflow:hidden; ${isAvailable || isApproved ? '' : 'opacity:0.85;'}">
                 ${
                   photoSrc
                     ? `<img src="${escapeHTML(photoSrc)}" alt="${escapeHTML(property.title)}" style="width:100%; height:100%; object-fit:cover; display:block;" />`
@@ -61,16 +119,7 @@ mountPage('explore', (container) => {
                 <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:0.75rem; align-items:flex-start;">
                   <div>
                     <div style="display:flex; flex-wrap:wrap; gap:0.45rem; margin-bottom:0.5rem;">
-                      ${
-                        !isAvailable
-                          ? '<span class="badge" style="background:#fee2e2; color:#991b1b; font-weight:600;">Not Available</span>'
-                          : ''
-                      }
-                      ${
-                        isAvailable && existingApplication
-                          ? '<span class="badge badge-green">✓ Application Submitted</span>'
-                          : ''
-                      }
+                      ${topStatusBadge}
                       ${property.verified ? '<span class="badge badge-green">✓ Verified Listing</span>' : ''}
                       <span class="badge badge-neutral">${escapeHTML(property.type)}</span>
                       <span class="badge badge-neutral">${escapeHTML(property.furnished)}</span>
@@ -107,21 +156,11 @@ mountPage('explore', (container) => {
           <aside style="display:flex; flex-direction:column; gap:1rem;">
             <div class="card card-body">
               <div style="display:flex; align-items:baseline; gap:0.35rem; margin-bottom:1rem;">
-                <span class="text-2xl font-bold ${isAvailable ? 'text-green' : 'text-muted'}">${formatPHP(property.price)}</span>
+                <span class="text-2xl font-bold ${isAvailable || isApproved ? 'text-green' : 'text-muted'}">${formatPHP(property.price)}</span>
                 <span class="text-sm text-muted">/ month</span>
               </div>
 
-              ${
-                !isAvailable
-                  ? `<div style="padding:0.75rem 0.9rem; background:#fef2f2; border:1px solid #fecaca; border-radius:var(--radius-md); color:#991b1b; font-size:0.82rem; margin-bottom:1rem;">
-                      <strong>Not Available:</strong> This unit currently has an active lease agreement and is not accepting new applications.
-                    </div>`
-                  : existingApplication
-                  ? `<div style="padding:0.75rem 0.9rem; background:var(--green-50, #f0fdf4); border:1px solid var(--green-700, #15803d); border-radius:var(--radius-md); color:var(--green-800, #166534); font-size:0.82rem; margin-bottom:1rem;">
-                      <strong>Application Done (${escapeHTML(existingApplication.status)}):</strong> You already applied for this unit${existingApplication.submittedAt ? ` on ${escapeHTML(existingApplication.submittedAt)}` : ''}. Duplicate applications are disabled.
-                    </div>`
-                  : ''
-              }
+              ${sidebarStatusBanner}
 
               <div style="display:flex; flex-direction:column; gap:0.5rem; font-size:0.875rem; padding:0.9rem; background:var(--bg-page); border-radius:var(--radius-md); margin-bottom:1.15rem;">
                 <div style="display:flex; justify-content:space-between;">
@@ -139,13 +178,7 @@ mountPage('explore', (container) => {
               </div>
 
               <div style="display:flex; flex-direction:column; gap:0.6rem;">
-                ${
-                  !isAvailable
-                    ? `<button type="button" class="btn btn-outline btn-full" disabled style="color:#991b1b; border-color:#fecaca; background:#fef2f2; cursor:not-allowed; opacity:0.85;">Not Available (Leased)</button>`
-                    : existingApplication
-                    ? `<button type="button" class="btn btn-outline btn-full" disabled style="color:var(--green-800, #166534); border-color:var(--green-700, #15803d); background:var(--green-50, #f0fdf4); cursor:not-allowed; font-weight:600; opacity:0.9;">✓ Application Submitted (Done)</button>`
-                    : `<button id="apply-lease-btn" type="button" class="btn btn-primary btn-full">Apply for Lease</button>`
-                }
+                ${primaryActionHTML}
                 <button id="message-landlord-btn" type="button" class="btn btn-secondary btn-full">Message Landlord</button>
               </div>
             </div>
@@ -164,7 +197,6 @@ mountPage('explore', (container) => {
   const applyBtn = container.querySelector('#apply-lease-btn');
   if (applyBtn && isAvailable && !existingApplication) {
     applyBtn.addEventListener('click', () => {
-      if (store.getUserApplicationForProperty(property)) return;
       openApplicationModal(property);
     });
   }
