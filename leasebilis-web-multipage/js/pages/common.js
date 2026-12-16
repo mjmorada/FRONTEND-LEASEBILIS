@@ -2,6 +2,7 @@ import { store } from '../state/store.js';
 import { renderNavbar } from '../components/navbar.js';
 import { renderFooter } from '../components/footer.js';
 import { showToast } from '../components/toast.js';
+import { initAIChatWidget } from '../components/aiChatWidget.js';
 
 let globalBound = false;
 
@@ -29,4 +30,5 @@ export function mountPage(pageKey, renderFn) {
 
   store.subscribe(renderAll);
   renderAll();
+  initAIChatWidget();
 }
