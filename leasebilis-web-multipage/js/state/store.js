@@ -6,6 +6,45 @@ const STORAGE_KEY = 'leasebilis_mpa_state_v7';
 const TAB_SESSION_KEY = 'leasebilis_tab_session_v1';
 const LAST_SESSION_KEY = 'leasebilis_last_session_v1';
 
+const OCCUPIED_LEASE_STATUSES = new Set(['Active', 'Move-Out Requested']);
+
+function isLeaseOccupyingUnit(lease) {
+  return OCCUPIED_LEASE_STATUSES.has(lease?.status || 'Active');
+}
+
+function calculateLeaseEndDate(startDateStr, termMonths) {
+  const base = startDateStr ? new Date(`${startDateStr}T00:00:00`) : new Date();
+  if (Number.isNaN(base.getTime())) return '';
+  const months = Number(termMonths) || 12;
+  const target = new Date(base.getFullYear(), base.getMonth() + months, base.getDate());
+  const yyyy = target.getFullYear();
+  const mm = String(target.getMonth() + 1).padStart(2, '0');
+  const dd = String(target.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function reconcilePropertiesWithLeases(propertiesList, leasesList) {
+  const occupyingLeases = (Array.isArray(leasesList) ? leasesList : []).filter(isLeaseOccupyingUnit);
+  const activePropIds = new Set(occupyingLeases.map((l) => String(l.propertyId)));
+  const activePropTitles = new Set(
+    occupyingLeases.map((l) => (l.propertyTitle || '').trim().toLowerCase())
+  );
+
+  return propertiesList.map((p) => {
+    const hasActive =
+      activePropIds.has(String(p.id)) ||
+      activePropTitles.has((p.title || '').trim().toLowerCase());
+
+    if (hasActive) {
+      return { ...p, available: false, status: 'Leased' };
+    }
+    if (p.status === 'Leased') {
+      return { ...p, available: true, status: 'Available' };
+    }
+    return p;
+  });
+}
+
 function loadTabSession(fallbackUser) {
   try {
     const tabRaw = sessionStorage.getItem(TAB_SESSION_KEY);
@@ -55,24 +94,9 @@ function saveTabSession(user) {
 function loadInitialState() {
   const defaultUserData = structuredClone(initialUserData);
   const activeUser = loadTabSession(defaultUserData.currentUser);
-
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      return {
-        ...parsed,
-        currentUser: activeUser
-      };
-    }
-  } catch (err) {
-    console.warn('Could not load saved state:', err);
-  }
-
-  return {
+  const baseState = {
     properties: structuredClone(mockProperties),
     ...defaultUserData,
-    currentUser: activeUser,
     filters: {
       search: '',
       type: 'All',
@@ -85,6 +109,44 @@ function loadInitialState() {
     activeThreadId: initialUserData.threads[0]?.id || null,
     activeLeasesTab: 'leases'
   };
+
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      const loadedLeases = Array.isArray(parsed.leases) ? parsed.leases : baseState.leases;
+      const loadedProps =
+        Array.isArray(parsed.properties) && parsed.properties.length > 0
+          ? parsed.properties
+          : baseState.properties;
+
+      return {
+        ...baseState,
+        ...parsed,
+        properties: reconcilePropertiesWithLeases(loadedProps, loadedLeases),
+        leases: loadedLeases,
+        applications: Array.isArray(parsed.applications)
+          ? parsed.applications
+          : baseState.applications,
+        payments: Array.isArray(parsed.payments) ? parsed.payments : baseState.payments,
+        threads: Array.isArray(parsed.threads) ? parsed.threads : baseState.threads,
+        favorites: Array.isArray(parsed.favorites) ? parsed.favorites : baseState.favorites,
+        filters: {
+          ...baseState.filters,
+          ...(parsed.filters || {})
+        },
+        currentUser: activeUser
+      };
+    }
+  } catch (err) {
+    console.warn('Could not load saved state:', err);
+  }
+
+  return {
+    ...baseState,
+    properties: reconcilePropertiesWithLeases(baseState.properties, baseState.leases),
+    currentUser: activeUser
+  };
 }
 
 class Store {
@@ -92,15 +154,22 @@ class Store {
     this.state = loadInitialState();
     this.listeners = new Set();
 
-    // Auto-refresh open Tenant tabs when a Landlord posts or updates a listing,
-    // without overwriting this tab's isolated currentUser session
+    // Auto-refresh open Tenant & Landlord tabs when listings, applications, or leases change
     if (typeof window !== 'undefined') {
       window.addEventListener('storage', (e) => {
         if (e.key === STORAGE_KEY && e.newValue) {
           try {
             const incoming = JSON.parse(e.newValue);
+            const nextLeases = Array.isArray(incoming.leases) ? incoming.leases : this.state.leases;
+            const nextProps = Array.isArray(incoming.properties)
+              ? reconcilePropertiesWithLeases(incoming.properties, nextLeases)
+              : this.state.properties;
+
             this.state = {
+              ...this.state,
               ...incoming,
+              properties: nextProps,
+              leases: nextLeases,
               currentUser: this.state.currentUser
             };
             this.listeners.forEach((fn) => fn(this.state));
@@ -145,6 +214,26 @@ class Store {
     this.listeners.forEach((fn) => fn(this.state));
   }
 
+  isPropertyAvailable(propertyOrId) {
+    const prop =
+      typeof propertyOrId === 'object' && propertyOrId !== null
+        ? propertyOrId
+        : this.state.properties.find((p) => String(p.id) === String(propertyOrId));
+
+    if (!prop) return false;
+    if (prop.available === false || prop.status === 'Leased') return false;
+
+    const propTitle = (prop.title || '').trim().toLowerCase();
+    const hasOccupyingLease = (this.state.leases || []).some(
+      (l) =>
+        isLeaseOccupyingUnit(l) &&
+        (String(l.propertyId) === String(prop.id) ||
+          (propTitle && (l.propertyTitle || '').trim().toLowerCase() === propTitle))
+    );
+
+    return !hasOccupyingLease;
+  }
+
   async syncPropertiesFromBackend() {
     try {
       const data = await apiRequest('/properties', { method: 'GET' });
@@ -184,6 +273,7 @@ class Store {
           furnished: item.furnished || 'Semi-Furnished',
           verified: item.verified !== undefined ? Boolean(item.verified) : true,
           petFriendly: Boolean(item.petFriendly || item.pet_friendly),
+          available: item.available !== undefined ? Boolean(item.available) : true,
           rating: Number(item.rating || 5.0),
           minTermMonths: Number(item.minTermMonths || item.min_term_months || 6),
           depositMonths: Number(item.depositMonths || 2),
@@ -205,7 +295,10 @@ class Store {
         }));
 
       if (newFromBackend.length > 0) {
-        this.state.properties = [...newFromBackend, ...this.state.properties];
+        this.state.properties = reconcilePropertiesWithLeases(
+          [...newFromBackend, ...this.state.properties],
+          this.state.leases
+        );
         this.notify();
       }
     } catch {
@@ -325,14 +418,15 @@ class Store {
 
   submitApplication({ propertyId, moveInDate, termMonths, notes }) {
     const property = this.state.properties.find((p) => p.id === propertyId);
-    if (!property) return null;
+    if (!property || !this.isPropertyAvailable(property)) return null;
 
     const newApp = {
       id: `app-${Date.now().toString().slice(-4)}`,
       propertyId: property.id,
       propertyTitle: property.title,
-      applicantName: this.state.currentUser.name || 'Guest Applicant',
+      applicantName: this.state.currentUser.name || 'Tenant Applicant',
       applicantEmail: (this.state.currentUser.email || '').trim(),
+      landlordName: property.landlordName || 'Verified Owner',
       landlordEmail: (property.landlordEmail || '').trim(),
       moveInDate,
       termMonths: Number(termMonths),
@@ -347,10 +441,162 @@ class Store {
   }
 
   updateApplicationStatus(appId, status) {
+    const targetApp = this.state.applications.find((app) => app.id === appId);
+
     this.state.applications = this.state.applications.map((app) =>
       app.id === appId ? { ...app, status } : app
     );
+
+    // When Landlord accepts/approves, mark the property Not Available and generate the Active Lease
+    if ((status === 'Approved' || status === 'Accepted') && targetApp) {
+      this.state.properties = this.state.properties.map((p) =>
+        p.id === targetApp.propertyId ||
+        (p.title || '').trim().toLowerCase() === (targetApp.propertyTitle || '').trim().toLowerCase()
+          ? { ...p, available: false, status: 'Leased' }
+          : p
+      );
+
+      const alreadyExists = this.state.leases.some((l) => l.applicationId === targetApp.id);
+
+      if (!alreadyExists) {
+        const property = this.state.properties.find((p) => p.id === targetApp.propertyId);
+        const startDate = targetApp.moveInDate || new Date().toISOString().slice(0, 10);
+        const termMonths = Number(targetApp.termMonths || 12);
+        const endDate = calculateLeaseEndDate(startDate, termMonths);
+
+        const landlordName =
+          property?.landlordName ||
+          targetApp.landlordName ||
+          this.state.currentUser.name ||
+          'Verified Owner';
+        const landlordEmail = (
+          property?.landlordEmail ||
+          targetApp.landlordEmail ||
+          this.state.currentUser.email ||
+          ''
+        ).trim();
+
+        const newLease = {
+          id: `lease-${Date.now().toString().slice(-4)}`,
+          contractNumber: `LB-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+          applicationId: targetApp.id,
+          propertyId: targetApp.propertyId,
+          propertyTitle: targetApp.propertyTitle || property?.title || 'Leased Unit',
+          location: property?.location || 'Naga City',
+          tenantName: targetApp.applicantName || 'Tenant',
+          tenantEmail: (targetApp.applicantEmail || '').trim(),
+          landlordName,
+          landlordEmail,
+          monthlyRent: Number(targetApp.monthlyRent || property?.price || 0),
+          depositMonths: Number(property?.depositMonths || 2),
+          advanceMonths: Number(property?.advanceMonths || 1),
+          startDate,
+          endDate,
+          nextDueDate: startDate,
+          termMonths,
+          status: 'Active',
+          signedAt: new Date().toISOString().slice(0, 10)
+        };
+
+        this.state.leases = [newLease, ...this.state.leases];
+
+        const initialBill = {
+          id: `pay-${Date.now().toString().slice(-4)}`,
+          leaseId: newLease.id,
+          propertyId: newLease.propertyId,
+          propertyTitle: newLease.propertyTitle,
+          tenantName: newLease.tenantName,
+          tenantEmail: newLease.tenantEmail,
+          landlordEmail: newLease.landlordEmail,
+          period: `Month 1 (${startDate})`,
+          description: `1st Month Rent — ${newLease.propertyTitle}`,
+          amount: newLease.monthlyRent,
+          dueDate: startDate,
+          status: 'Due',
+          method: ''
+        };
+
+        this.state.payments = [initialBill, ...this.state.payments];
+      }
+    }
+
     this.notify();
+  }
+
+  requestMoveOut(leaseId, reason = 'Tenant requested early move-out') {
+    const today = new Date().toISOString().slice(0, 10);
+    this.state.leases = this.state.leases.map((lease) =>
+      lease.id === leaseId
+        ? {
+            ...lease,
+            status: 'Move-Out Requested',
+            moveOutRequestedAt: today,
+            moveOutReason: reason
+          }
+        : lease
+    );
+    this.notify();
+  }
+
+  deactivateLease(leaseId, reason = 'Early Move-Out / Mutual Termination') {
+    const targetLease = this.state.leases.find((l) => l.id === leaseId);
+    if (!targetLease) return;
+
+    const today = new Date().toISOString().slice(0, 10);
+
+    this.state.leases = this.state.leases.map((lease) =>
+      lease.id === leaseId
+        ? {
+            ...lease,
+            status: 'Terminated',
+            endedAt: today,
+            endDate: today,
+            terminationReason: reason
+          }
+        : lease
+    );
+
+    const updatedLeases = this.state.leases;
+    const targetTitleKey = (targetLease.propertyTitle || '').trim().toLowerCase();
+
+    this.state.properties = reconcilePropertiesWithLeases(
+      this.state.properties.map((p) =>
+        String(p.id) === String(targetLease.propertyId) ||
+        (targetTitleKey && (p.title || '').trim().toLowerCase() === targetTitleKey)
+          ? { ...p, available: true, status: 'Available' }
+          : p
+      ),
+      updatedLeases
+    );
+
+    this.notify();
+  }
+
+  getMyLeases() {
+    const { leases, currentUser } = this.state;
+    if (!currentUser?.isAuthenticated) return [];
+    const email = (currentUser.email || '').trim().toLowerCase();
+    const name = (currentUser.name || '').trim().toLowerCase();
+
+    return leases.filter((lease) => {
+      if (currentUser.role === 'landlord') {
+        if (lease.landlordEmail && email) {
+          return lease.landlordEmail.trim().toLowerCase() === email;
+        }
+        if (lease.landlordName && name) {
+          return lease.landlordName.trim().toLowerCase() === name;
+        }
+        return false;
+      }
+
+      if (lease.tenantEmail && email) {
+        return lease.tenantEmail.trim().toLowerCase() === email;
+      }
+      if (lease.tenantName && name) {
+        return lease.tenantName.trim().toLowerCase() === name;
+      }
+      return false;
+    });
   }
 
   payBill(paymentId, method) {
@@ -373,6 +619,8 @@ class Store {
       areaSqm: Number(listingInput.areaSqm),
       furnished: listingInput.furnished,
       verified: true,
+      available: true,
+      status: 'Available',
       petFriendly: Boolean(listingInput.petFriendly),
       rating: 5.0,
       minTermMonths: Number(listingInput.minTermMonths || 12),
